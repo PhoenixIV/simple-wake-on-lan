@@ -68,7 +68,10 @@ void main() {
     await tester.pumpWidget(settingsApp(locale: const Locale('zh')));
     await tester.pumpAndSettle();
     expect(find.text('全面发现'), findsOneWidget);
-    expect(find.text('同时对每个地址执行 ping，可能会发现没有开放端口的设备。扫描会明显更慢。'), findsOneWidget);
+    expect(
+        find.text(
+            '通常，应用会尝试连接常用端口来查找设备。开启后，还会对每个地址执行 ping。这可能会发现没有开放端口的设备，但扫描会明显更慢。'),
+        findsOneWidget);
     expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
         isFalse);
     await tester.tap(find.byType(SwitchListTile));

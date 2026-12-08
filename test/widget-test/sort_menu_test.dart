@@ -6,7 +6,11 @@ import 'package:simple_wake_on_lan/constants.dart';
 import 'package:simple_wake_on_lan/screens/home/home.dart';
 
 void main() {
-  for (final locale in [const Locale('en'), const Locale('zh')]) {
+  for (final locale in [
+    const Locale('en'),
+    const Locale('zh'),
+    const Locale('de')
+  ]) {
     testWidgets('sort choices are localized and selectable in $locale',
         (tester) async {
       SortingOrder? selected;
@@ -32,9 +36,11 @@ void main() {
       await tester.tap(find.byType(PopupMenuButton<SortingOrder>));
       await tester.pumpAndSettle();
 
-      final labels = locale.languageCode == 'en'
-          ? ['Name', 'Last Modified', 'Device Type']
-          : ['按名称', '最近修改', '按类型'];
+      final labels = {
+        'en': ['Name', 'Last Modified', 'Device Type'],
+        'zh': ['按名称', '最近修改', '按类型'],
+        'de': ['Name', 'Zuletzt geändert', 'Gerätetyp'],
+      }[locale.languageCode]!;
       for (final label in labels) {
         expect(find.text(label), findsOneWidget);
       }
