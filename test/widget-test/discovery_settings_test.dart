@@ -45,7 +45,7 @@ void main() {
         isFalse);
     expect(
         find.text(
-            'Also ping every address, which may reveal devices without open ports. The scan will take noticeably longer.'),
+            'Normally the app looks for devices by trying to connect to common ports. With this on, it also pings every address. That may reveal devices without open ports, but the scan will take noticeably longer.'),
         findsOneWidget);
 
     await tester.tap(find.byType(SwitchListTile));
