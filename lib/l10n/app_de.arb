@@ -1,0 +1,239 @@
+{
+  "@PAGES": {},
+  "appTitle": "Simple WOL",
+  "homePageTitle": "Simple WOL",
+  "homePageLabel": "Start",
+  "settingsPageTitle": "Einstellungen",
+  "settingsPageLabel": "Einstellungen",
+  "aboutPageTitle": "Über",
+  "aboutPageLabel": "Über",
+  "@GENERAL": {},
+  "cancel": "Abbrechen",
+  "confirm": "Bestätigen",
+  "done": "Fertig",
+  "ok": "OK",
+  "back": "Zurück",
+  "retry": "Erneut versuchen",
+  "genericWarning": "Warnung",
+  "@HOME": {},
+  "homeSortAlphabetical": "alphabetisch",
+  "homeSortRecent": "zuletzt",
+  "homeSortType": "Typ",
+  "homeAddDeviceButton": "Geräte hinzufügen",
+  "homeNoDevices": "Noch keine Geräte. Füge Geräte über die +-Schaltfläche unten hinzu",
+  "homeFilterDevicesTitle": "Geräte filtern",
+  "homeDeviceListTitle": "Geräte",
+  "homeEditDeviceAlertTitle": "Gerät bearbeiten",
+  "homeDeviceCardWakeButton": "Aufwecken",
+  "homeDeviceCardEditButton": "Bearbeiten",
+  "homeDeviceCardOnline": "Gerät ist online",
+  "homeDeviceCardOffline": "Gerät hat nicht geantwortet; es kann trotzdem online sein",
+  "homeWolCardTitle": "Wird aufgeweckt...",
+  "homeWolCardIp": "'{ip}' ist keine gültige IPv4-Adresse oder kein gültiger Hostname",
+  "@homeWolCardIp": {
+    "placeholders": {
+      "ip": {
+        "type": "String",
+        "example": "192.168.0.1",
+        "description": "The IP address which was provided by the user."
+      }
+    }
+  },
+  "homeWolCardSecureOn": "'{password}' ist kein gültiges SecureOn-Passwort",
+  "@homeWolCardSecureOn": {
+    "placeholders": {
+      "password": {
+        "type": "String",
+        "example": "12:AB:00:00:00:00",
+        "description": "The SecureOn password which was provided by the user."
+      }
+    }
+  },
+  "homeWolCardMac": "'{mac}' ist keine gültige MAC-Adresse",
+  "@homeWolCardMac": {
+    "placeholders": {
+      "mac": {
+        "type": "String",
+        "example": "12:AB:00:00:00:00",
+        "description": "The MAC address which was provided by the user."
+      }
+    }
+  },
+  "homeWolCardPort": "'{port}' ist kein gültiger Port",
+  "@homeWolCardPort": {
+    "placeholders": {
+      "port": {
+        "type": "String",
+        "example": "9",
+        "description": "The port number which was provided by the user."
+      }
+    }
+  },
+  "homeWolCardInvalid": "Beim Senden des WOL-Pakets ist ein Fehler aufgetreten",
+  "homeWolCardValid": "Die angegebenen Gerätedaten sind gültig",
+  "homeWolCardSendWol": "WOL-Pakete werden gesendet",
+  "homeWolCardResolveFail": "'{ip}' konnte nicht in eine IPv4-Adresse aufgelöst werden",
+  "@homeWolCardResolveFail": {
+    "placeholders": {
+      "ip": {
+        "type": "String"
+      }
+    }
+  },
+  "homeWolCardBroadcastUnavailable": "Die lokale Broadcast-Adresse konnte nicht ermittelt werden; es wurden nur direkte Pakete gesendet",
+  "homeWolCardBroadcastOffSubnet": "Das Ziel liegt außerhalb des lokalen Subnetzes; es wurden nur direkte Pakete gesendet",
+  "homeWolCardSendWolSuccess": "WOL-Pakete erfolgreich an {ip} gesendet",
+  "@homeWolCardSendWolSuccess": {
+    "placeholders": {
+      "ip": {
+        "type": "String",
+        "example": "192.168.0.1",
+        "description": "The IP address of the device which was woken up."
+      }
+    }
+  },
+  "homeWolCardSendWolFail": "Beim Senden der WOL-Pakete an den Host {ip} ist ein Fehler aufgetreten",
+  "@homeWolCardSendWolFail": {
+    "placeholders": {
+      "ip": {
+        "type": "String",
+        "example": "192.168.0.1",
+        "description": "The IP address of the device which could not be woken up."
+      }
+    }
+  },
+  "homeWolCardStatusInfo": "Es wird geprüft, ob das Gerät antwortet...",
+  "homeWolCardStatusCheck": "Verbindungsprüfung #{count}",
+  "@homeWolCardStatusCheck": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "1"
+      }
+    }
+  },
+  "homeWolCardStatusSuccess": "Gerät hat geantwortet",
+  "homeWolCardStatusFail": "Es konnte nicht bestätigt werden, dass das Gerät online ist",
+  "@DISCOVER": {},
+  "discoverTitle": "Geräte suchen",
+  "discoverCardTitle": "Netzwerk-Scan",
+  "discoverCardSubnet": "Subnetz:",
+  "discoverCardSubnetNoNetwork": "kein Netzwerk gefunden",
+  "discoverAddCustomAlertTitle": "Eigenes Gerät hinzufügen",
+  "discoverAddDeviceAlertTitle": "Neues Gerät hinzufügen",
+  "discoverAddCustomDeviceButton": "Eigenes hinzufügen",
+  "discoverAddCustomDeviceCard": "Eigene Konfiguration",
+  "discoverNetworkDevicesTitle": "Netzwerkgeräte",
+  "discoverScanFailed": "Der Netzwerk-Scan ist fehlgeschlagen. Die Ergebnisse sind möglicherweise unvollständig; versuche es mit Aktualisieren.",
+  "saveWithError": "Trotzdem speichern",
+  "@FORM": {},
+  "formApplyButtonText": "Übernehmen",
+  "formNameHint": "Name",
+  "formNameError": "Name darf nicht leer sein",
+  "formIpHint": "IP-Adresse oder Hostname",
+  "formIpError": "ungültige IP-Adresse oder ungültiger Hostname",
+  "formMacHint": "MAC-Adresse",
+  "formMacError": "ungültige MAC-Adresse",
+  "formSecureOnHint": "SecureOn-Passwort (optional)",
+  "formSecureOnError": "ungültiges SecureOn-Passwort",
+  "formPortLabel": "Wake-on-LAN-Port",
+  "formPortHint": "Port",
+  "formPortError": "ungültig",
+  "formIconLabel": "Symbol",
+  "formIconError": "kein Gerätetyp ausgewählt",
+  "formIconErrorTitle": "Falsches Format",
+  "formPort": "Port {port}",
+  "@formPort": {
+    "placeholders": {
+      "port": {
+        "type": "int",
+        "example": "9"
+      }
+    }
+  },
+  "formErrorMessageName": "Gerät hat keinen Namen",
+  "formErrorMessageIp": "ungültige IP-Adresse oder ungültiger Hostname",
+  "formErrorMessageMac": "ungültige MAC-Adresse",
+  "formErrorMessageSecureOn": "ungültiges SecureOn-Passwort",
+  "formErrorMessagePort": "ungültiger Port",
+  "formErrorMessageType": "kein Gerätetyp ausgewählt",
+  "formDeleteAlertTitle": "Gerät löschen",
+  "formDeleteAlertText": "Möchtest du das Gerät wirklich löschen",
+  "@formDeleteAlertText": {
+    "description": "After the text, the device name is inserted in bold text followed by a question mark."
+  },
+  "formDeleteAlertDelete": "Löschen",
+  "deviceChoiceServer": "Server",
+  "deviceChoiceDesktop": "Desktop",
+  "deviceChoiceLaptop": "Laptop",
+  "deviceChoicePrinter": "Drucker",
+  "deviceChoiceNetwork": "Netzwerk",
+  "deviceChoiceIOT": "Smart-Gerät",
+  "deviceChoiceTv": "TV",
+  "deviceChoiceMobile": "Mobilgerät",
+  "deviceChoiceOther": "Sonstiges",
+  "@SETTINGS": {},
+  "settingsAppearanceTitle": "Darstellung",
+  "settingsThemeSelectorTitle": "Design",
+  "settingsThemeSelectorLight": "Hell",
+  "settingsThemeSelectorDark": "Dunkel",
+  "settingsThemeSelectorSystem": "Auto",
+  "settingsSystemColorsText": "Systemfarben verwenden",
+  "settingsDiscoveryTitle": "Suche",
+  "settingsWallpaperColors": "Hintergrundbild-Farben verwenden",
+  "settingsWallpaperColorsDescription": "Passt die Farben der App an dein Hintergrundbild an (Android 12 und neuer). Deaktivieren, um die Standardfarben zu verwenden.",
+  "settingsThoroughDiscovery": "Gründliche Suche",
+  "settingsThoroughDiscoveryDescription": "Normalerweise sucht die App Geräte, indem sie versucht, sich mit gängigen Ports zu verbinden. Ist diese Option aktiv, wird zusätzlich jede Adresse angepingt. Dadurch werden eventuell auch Geräte ohne offene Ports gefunden, der Scan dauert aber spürbar länger.",
+  "settingsAppDataTitle": "App-Daten",
+  "settingsExport": "Exportieren",
+  "settingsImport": "Importieren",
+  "settingsDataOperationErrorTitle": "Datenvorgang fehlgeschlagen",
+  "settingsDataReadErrorText": "Die Daten konnten nicht gelesen werden. Bitte versuche es erneut.",
+  "settingsDataWriteErrorText": "Die Daten konnten nicht gespeichert werden. Bitte versuche es erneut.",
+  "settingsDataExportErrorText": "Die Daten konnten nicht exportiert werden. Bitte versuche es erneut.",
+  "settingsReset": "App-Daten zurücksetzen",
+  "settingsResetDialogText": "Möchtest du wirklich alle gespeicherten Geräte zurücksetzen? Es wird empfohlen, vorher deine Daten zu exportieren.",
+  "settingsResetDialogButton": "Zurücksetzen",
+  "settingsResetDialogWrongFormatTitle": "Falsches Dateiformat",
+  "settingsResetDialogWrongFormatText": "Zum Importieren von Geräten werden nur .json-Dateien unterstützt. Die angegebene Datei endet auf .{fileExt} und wird nicht unterstützt.",
+  "@settingsResetDialogWrongFormatText": {
+    "description": "The message shown when the user tries to import a file with a wrong file extension. The file extension is provided as {fileExt}.",
+    "placeholders": {
+      "fileExt": {
+        "type": "String",
+        "example": "xml"
+      }
+    }
+  },
+  "settingsResetDialogWrongJsonFormatTitle": "Falsches JSON-Format",
+  "settingsResetDialogWrongJsonFormatText": "Die angegebene Datei hat nicht das richtige Format. Bitte stelle sicher, dass es eine JSON-Datei ist, die zuvor von dieser App exportiert wurde.",
+  "settingsResetDialogConfirmText": "Möchtest du diese Geräte wirklich importieren? Dadurch werden alle aktuellen Daten gelöscht und durch die Geräte in der Datei ersetzt.",
+  "settingsResetDialogConfirmButton": "Importieren",
+  "@ABOUT": {},
+  "aboutDevice": "Geräteinfo",
+  "aboutInfoTitle": "Über diese App",
+  "aboutInfoText": "Ein einfaches Werkzeug, um ausgeschaltete Geräte im lokalen Netzwerk aus der Ferne aufzuwecken. Die App macht diesen Vorgang für Nutzer so einfach wie möglich.",
+  "aboutOpenSourceTitle": "Open Source",
+  "aboutOpenSourceCodeButton": "Quellcode",
+  "aboutSourceCodeCopied": "Link in die Zwischenablage kopiert",
+  "aboutOpenSourceLicenseButton": "Lizenzen",
+  "aboutVersionText": "Version: {version} ({buildNumber})",
+  "@aboutVersionText": {
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "1.0.0"
+      },
+      "buildNumber": {
+        "type": "String",
+        "example": "1"
+      }
+    }
+  },
+  "aboutWebPlatformError": "Die Webplattform wird nicht unterstützt",
+  "aboutFuchsiaPlatformError": "Die Fuchsia-Plattform wird nicht unterstützt",
+  "aboutLinuxPlatformError": "Die Linux-Plattform wird nicht unterstützt",
+  "aboutMacOSPlatformError": "Die macOS-Plattform wird nicht unterstützt",
+  "aboutWindowsPlatformError": "Die Windows-Plattform wird nicht unterstützt",
+  "aboutNoPlatformDetected": "Die Plattformversion konnte nicht ermittelt werden"
+}

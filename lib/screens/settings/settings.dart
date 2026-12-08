@@ -6,6 +6,7 @@ import 'package:simple_wake_on_lan/constants.dart';
 import 'dart:io';
 import '../../services/database.dart';
 import '../../services/data.dart';
+import '../../services/debug_settings.dart';
 import '../../services/discovery_settings.dart';
 import '../../services/theme_settings.dart';
 import '../../widgets/chip_cards.dart';
@@ -121,6 +122,29 @@ class _SettingsPageState extends State<SettingsPage> {
                       thoroughDiscovery == null || savingThoroughDiscovery
                           ? null
                           : updateThoroughDiscovery,
+                ),
+              ],
+            ),
+          if (kDebugMode)
+            TextTitle(
+              title: 'Debug',
+              children: [
+                Text('Language (resets on app close)',
+                    style: Theme.of(context).textTheme.titleMedium),
+                ValueListenableBuilder<Locale?>(
+                  valueListenable: debugLocale,
+                  builder: (context, locale, _) => DropdownButton<Locale?>(
+                    isExpanded: true,
+                    value: locale,
+                    items: [
+                      const DropdownMenuItem<Locale?>(
+                          value: null, child: Text('System default')),
+                      for (final l in AppLocalizations.supportedLocales)
+                        DropdownMenuItem<Locale?>(
+                            value: l, child: Text(l.toLanguageTag())),
+                    ],
+                    onChanged: (value) => debugLocale.value = value,
+                  ),
                 ),
               ],
             ),
