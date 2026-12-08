@@ -134,26 +134,22 @@ class _SettingsPageState extends State<SettingsPage> {
             TextTitle(
               title: 'Debug',
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Language (resets on app close)',
-                        style: Theme.of(context).textTheme.titleMedium),
-                    ValueListenableBuilder<Locale?>(
-                      valueListenable: debugLocale,
-                      builder: (context, locale, _) => DropdownButton<Locale?>(
-                        value: locale,
-                        items: [
-                          const DropdownMenuItem<Locale?>(
-                              value: null, child: Text('System default')),
-                          for (final l in AppLocalizations.supportedLocales)
-                            DropdownMenuItem<Locale?>(
-                                value: l, child: Text(l.toLanguageTag())),
-                        ],
-                        onChanged: (value) => debugLocale.value = value,
-                      ),
-                    ),
-                  ],
+                Text('Language (resets on app close)',
+                    style: Theme.of(context).textTheme.titleMedium),
+                ValueListenableBuilder<Locale?>(
+                  valueListenable: debugLocale,
+                  builder: (context, locale, _) => DropdownButton<Locale?>(
+                    isExpanded: true,
+                    value: locale,
+                    items: [
+                      const DropdownMenuItem<Locale?>(
+                          value: null, child: Text('System default')),
+                      for (final l in AppLocalizations.supportedLocales)
+                        DropdownMenuItem<Locale?>(
+                            value: l, child: Text(l.toLanguageTag())),
+                    ],
+                    onChanged: (value) => debugLocale.value = value,
+                  ),
                 ),
               ],
             ),
