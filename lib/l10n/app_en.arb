@@ -27,9 +27,9 @@
   "homeDeviceCardWakeButton": "Wake Up",
   "homeDeviceCardEditButton": "Edit",
   "homeDeviceCardOnline": "Device is online",
-  "homeDeviceCardOffline": "Device is offline",
+  "homeDeviceCardOffline": "Device did not respond; it may still be online",
   "homeWolCardTitle": "Waking up...",
-  "homeWolCardIp": "'{ip}' is an invalid IPv4 address",
+  "homeWolCardIp": "'{ip}' is an invalid IPv4 address or hostname",
   "@homeWolCardIp": {
     "placeholders": {
       "ip": {
@@ -62,6 +62,16 @@
   "homeWolCardInvalid": "There was an error trying to send a WOL packet",
   "homeWolCardValid": "Provided device details are valid",
   "homeWolCardSendWol": "Trying to send WOL packets",
+  "homeWolCardResolveFail": "Could not resolve '{ip}' to an IPv4 address",
+  "@homeWolCardResolveFail": {
+    "placeholders": {
+      "ip": {
+        "type": "String"
+      }
+    }
+  },
+  "homeWolCardBroadcastUnavailable": "Could not determine the local broadcast address; only direct packets were sent",
+  "homeWolCardBroadcastOffSubnet": "The target is outside the local subnet; only direct packets were sent",
   "homeWolCardSendWolSuccess": "Successfully sent WOL packets to {ip}",
   "@homeWolCardSendWolSuccess": {
     "placeholders": {
@@ -104,13 +114,15 @@
   "discoverAddCustomDeviceButton": "Add Custom",
   "discoverAddCustomDeviceCard": "Custom Configuration",
   "discoverNetworkDevicesTitle": "Network Devices",
+  "discoverScanFailed": "The network scan failed. Results may be incomplete; try refreshing.",
+  "discoverIcmpUnavailable": "ICMP discovery is unavailable on iOS. Devices that do not answer the scanned ports may be missed.",
   "saveWithError": "Save Anyways",
   "@FORM": {},
   "formApplyButtonText": "Apply",
   "formNameHint": "Name",
   "formNameError": "name should not be empty",
-  "formIpHint": "IP Address",
-  "formIpError": "invalid IP Address",
+  "formIpHint": "IP Address or Hostname",
+  "formIpError": "invalid IP address or hostname",
   "formMacHint": "MAC Address",
   "formMacError": "invalid MAC Address",
   "formPortLabel": "Wake On Lan Port",
@@ -129,7 +141,7 @@
     }
   },
   "formErrorMessageName": "device has no name",
-  "formErrorMessageIp": "invalid IP Address",
+  "formErrorMessageIp": "invalid IP address or hostname",
   "formErrorMessageMac": "invalid MAC Address",
   "formErrorMessagePort": "invalid port",
   "formErrorMessageType": "no device type selected",

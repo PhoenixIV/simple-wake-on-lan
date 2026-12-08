@@ -159,11 +159,20 @@ class _HomePageState extends State<HomePage> {
   /// Check a device and update the UI.
   /// if the widget is not mounted anymore, the function will stop
   Future<void> checkDeviceStatus(StorageDevice device) async {
-    bool isOnline = await isDeviceReachable(device.ipAddress);
-    if (mounted) {
-      setState(() {
-        device.isOnline = isOnline;
-      });
+    try {
+      final isOnline = await isDeviceReachable(device.ipAddress);
+      if (mounted) {
+        setState(() {
+          device.isOnline = isOnline;
+        });
+      }
+    } on Exception catch (error) {
+      debugPrint('Device status check failed (${error.runtimeType}).');
+      if (mounted) {
+        setState(() {
+          device.isOnline = null;
+        });
+      }
     }
   }
 

@@ -30,11 +30,12 @@
 - Avoid importing a whole fork solely because it is newer: for example,
   lcdss/swol removes iOS support, while other forks contain personal server
   dependencies, app-ID changes or build-only experiments.
-- This repository's `integration` branch is ahead of `main` and contains
-  discovery and device-name improvements alongside test history. It was not
-  merged into this branch without being able to run its tests or verify its
-  behavior on real networks. Its cleaned-up discovery work is a priority for
-  the next iteration.
+- Reviewed all 11 branches in this repository. Their tips are included in
+  `integration`, although several test-only diagnostics and MAC discovery
+  experiments were later removed. Merged the cleaned-up discovery, device-name
+  lookup and test-build work from `integration` rather than reviving those
+  experiments. The socket scan can miss devices that filter TCP, so improving
+  its coverage and checking real Android/iOS networks remain important.
 - For future targeted ports, lcdss's
   [wake-dialog lifecycle fix](https://github.com/lcdss/swol/commit/5daadda2c)
   is particularly valuable: rebuilding the dialog can otherwise resend
@@ -60,23 +61,49 @@
   Existing imported devices in those formats are normalized when waking too.
 - Added focused storage, form, MAC, wake-dialog and filtered-list tests; the
   previously commented-out test placeholders could not run and were removed.
+- The project-pinned SDK and isolated Android build tools are now available.
+  An arm64 debug APK built locally before merging the discovery branch; this
+  is not a production-signed release or proof of behavior on real devices.
+
+## Discovery and destination decisions
+
+- Merged this repository's integration discovery changes, then added an Android
+  ICMP fallback for hosts that do not answer TCP probes, with bounded
+  concurrency, cancellation and visible scan errors. iOS remains TCP-only:
+  the existing ping plugin creates persistent event-channel listeners per
+  probe and cannot safely be used for a cancellable concurrent scan. This
+  reduces iOS discovery coverage compared with the original ICMP scan and
+  deserves a properly tested native replacement. A non-response is not proof
+  that a device is offline.
+- The scanner still covers only the Wi-Fi /24, even on larger subnets. Wake
+  broadcasts instead use the actual local IPv4 subnet mask, including /23
+  networks. Off-subnet or unknown-subnet targets receive direct packets only;
+  the app explains when no directed broadcast was sent.
+- Added IPv4 hostname validation and bounded DNS lookup, and normalized legacy
+  MAC addresses before sending. Hostnames must resolve to IPv4; DNS-only or
+  IPv6-only destinations cannot be woken using this path.
+- Retained the pinned Flutter 3.10.5 rather than adopting lcdss's Android-only
+  toolchain. A current Flutter migration also needs coordinated Android
+  Gradle/Kotlin, iOS deployment target, localization and plugin changes; an
+  iOS build cannot be verified on Linux.
 
 ## Decisions needing another opinion
 
 - Whether Tailscale integration, native widgets or remote shutdown belong in
   this simple app. They introduce platform, service or credential-management
   obligations beyond the basic wake workflow.
-- How to support non-/24 networks, hostnames and remote wake destinations:
-  discovery and broadcast behavior need careful design and real-network tests.
-  Upstream reports a real
-  [/23 broadcast failure](https://github.com/herzhenr/simple-wake-on-lan/issues/9);
-  this should be treated as a compatibility bug, not just a feature request.
-- How to make [MAC address entry](https://github.com/herzhenr/simple-wake-on-lan/issues/27)
-  accept common pasted formats without changing stored-device compatibility.
+- Whether discovery should scan beyond /24 and how best to restore safe iOS
+  ICMP discovery. Directed broadcasts address the reported
+  [/23 wake failure](https://github.com/herzhenr/simple-wake-on-lan/issues/9),
+  but still need real-network tests.
+- Whether to modernize Flutter and all dependencies together. The lcdss fork
+  upgrades aggressively but also drops iOS and changes Android identity and
+  minimum version, so its build configuration cannot be adopted unchanged.
 
 ## Validation constraints
 
-The project-pinned Flutter 3.10.5 is available and the automated tests run
-locally. Physical Android and iOS testing is still needed for discovery, wake,
-import/export and both locales; a simulator or unit test cannot establish
-real-network behavior.
+On the merged modernization tree, Flutter 3.10.5 passed all 65 tests and
+static analysis, and produced an arm64 Android debug APK. This is not a
+production-signed release. An iOS build was not possible on Linux. Physical
+Android and iOS testing is still needed for discovery, wake, import/export and
+both locales; automated tests cannot establish real-network behavior.

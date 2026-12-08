@@ -55,7 +55,7 @@ void main() {
     home.showWakeUpDialog(StorageDevice(
       id: 'test',
       hostName: 'Test',
-      ipAddress: 'invalid',
+      ipAddress: 'invalid..ip',
       macAddress: 'invalid',
       modified: DateTime(2023),
       wolPort: 9,
@@ -105,7 +105,7 @@ void main() {
       final messages = await sendWolPackage(
         context: context,
         device: NetworkDevice(
-          ipAddress: 'invalid',
+          ipAddress: 'invalid..ip',
           macAddress: mac,
           wolPort: 9,
         ),
@@ -115,5 +115,67 @@ void main() {
       expect(messages.any((message) => message.text.contains('IPv4 address')),
           isTrue);
     }
+  });
+
+  testWidgets('wake resolves a hostname and reports a direct-only send',
+      (tester) async {
+    const networkInfo = MethodChannel('dev.fluttercommunity.plus/network_info');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(networkInfo, (_) async => null);
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(networkInfo, null);
+    });
+
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Builder(builder: (currentContext) {
+        context = currentContext;
+        return const SizedBox();
+      }),
+    ));
+
+    await tester.runAsync(() async {
+      final socket =
+          await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final packets = <Datagram>[];
+      final subscription = socket.listen((event) {
+        if (event == RawSocketEvent.read) {
+          Datagram? packet;
+          while ((packet = socket.receive()) != null) {
+            packets.add(packet!);
+          }
+        }
+      });
+      try {
+        final messages = <Message>[];
+        await sendWolPackage(
+          context: context,
+          device: NetworkDevice(
+            ipAddress: 'localhost',
+            macAddress: '00-11-22-33-44-55',
+            wolPort: socket.port,
+          ),
+        ).map((message) {
+          messages.add(message);
+          return message;
+        }).firstWhere((message) => message.type == MsgType.check);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(messages.any((m) => m.text.contains('only direct packets')),
+            isTrue);
+        expect(packets, hasLength(3));
+        expect(packets.every((packet) => packet.data.length == 102), isTrue);
+      } finally {
+        await subscription.cancel();
+        socket.close();
+      }
+    });
   });
 }

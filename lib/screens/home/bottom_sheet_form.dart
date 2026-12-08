@@ -9,6 +9,7 @@ import 'package:simple_wake_on_lan/widgets/layout_elements.dart';
 import 'package:rich_text_controller/rich_text_controller.dart';
 import '../../services/database.dart';
 import '../../services/form_input_formatters.dart';
+import '../../services/host_address.dart';
 import '../../widgets/chip_cards.dart';
 import '../../widgets/universal_ui_components.dart';
 
@@ -186,9 +187,9 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
                 label: AppLocalizations.of(context)!.formIpHint,
                 formKey: widget.formKeyIp,
                 controller: widget.controllerIp,
-                validator: createValidator(AppConstants.ipValidationRegex,
-                    AppLocalizations.of(context)!.formIpError),
-                inputFormatters: [IPAddressFormatter()]),
+                validator: (value) => value != null && isValidHostAddress(value)
+                    ? null
+                    : AppLocalizations.of(context)!.formIpError),
             getCustomTextFormField(
                 label: AppLocalizations.of(context)!.formMacHint,
                 formKey: widget.formKeyMac,

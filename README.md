@@ -49,9 +49,17 @@ over a network while it is sleeping. This project aims to make the process of wa
 
 Discovery scans the Wi-Fi IPv4 /24 subnet using TCP connections to ports 445,
 135, 3389, 5357, 80 and 22. An accepted or refused connection counts as a
-response. Device names are looked up when available; they and the MAC address
-may still need to be entered manually. Status checks use the same TCP probes,
-so firewalls or silent devices can affect the result.
+response. On Android, hosts that do not respond to TCP are also checked with
+ICMP when the system's ping command is available. iOS currently uses TCP only.
+Discovery does not scan beyond that /24 even on larger subnets. Device names
+are looked up when available; they and the MAC address may still need to be
+entered manually. Firewalls and silent devices can affect discovery and status
+checks; a lack of response does not prove a device is offline.
+
+Wake destinations may be IPv4 addresses or hostnames resolving to IPv4. The
+app sends direct packets and, for targets on the local Wi-Fi subnet, also sends
+to its calculated directed broadcast address. If the subnet is unavailable or
+the target is outside it, only direct packets are sent and the app reports this.
 
 [MAC address discovery investigation](docs/mac-discovery.md)
 

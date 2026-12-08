@@ -27,9 +27,9 @@
   "homeDeviceCardWakeButton": "唤醒",
   "homeDeviceCardEditButton": "编辑",
   "homeDeviceCardOnline": "设备在线",
-  "homeDeviceCardOffline": "设备离线",
+  "homeDeviceCardOffline": "设备未响应，但可能仍在线",
   "homeWolCardTitle": "唤醒中...",
-  "homeWolCardIp": "'{ip}' 不是有效的 IPv4 地址",
+  "homeWolCardIp": "'{ip}' 不是有效的 IPv4 地址或主机名",
   "@homeWolCardIp": {
     "placeholders": {
       "ip": {
@@ -62,6 +62,16 @@
   "homeWolCardInvalid": "发送 WoL 数据包时出错",
   "homeWolCardValid": "设备信息有效",
   "homeWolCardSendWol": "正在发送 WoL 数据包",
+  "homeWolCardResolveFail": "无法将 '{ip}' 解析为 IPv4 地址",
+  "@homeWolCardResolveFail": {
+    "placeholders": {
+      "ip": {
+        "type": "String"
+      }
+    }
+  },
+  "homeWolCardBroadcastUnavailable": "无法确定本地广播地址；仅发送了直接数据包",
+  "homeWolCardBroadcastOffSubnet": "目标不在本地子网中；仅发送了直接数据包",
   "homeWolCardSendWolSuccess": "已成功向 {ip} 发送 WoL 数据包",
   "@homeWolCardSendWolSuccess": {
     "placeholders": {
@@ -104,13 +114,15 @@
   "discoverAddCustomDeviceButton": "自定义添加",
   "discoverAddCustomDeviceCard": "自定义配置",
   "discoverNetworkDevicesTitle": "网络设备",
+  "discoverScanFailed": "网络扫描失败，结果可能不完整；请尝试刷新。",
+  "discoverIcmpUnavailable": "iOS 暂不支持 ICMP 发现，未响应扫描端口的设备可能无法显示。",
   "saveWithError": "仍然保存",
   "@FORM": {},
   "formApplyButtonText": "应用",
   "formNameHint": "名称",
   "formNameError": "名称不能为空",
-  "formIpHint": "IP 地址",
-  "formIpError": "无效的 IP 地址",
+  "formIpHint": "IP 地址或主机名",
+  "formIpError": "无效的 IP 地址或主机名",
   "formMacHint": "MAC 地址",
   "formMacError": "无效的 MAC 地址",
   "formPortLabel": "Wake on LAN 端口",
@@ -129,7 +141,7 @@
     }
   },
   "formErrorMessageName": "设备名称为空",
-  "formErrorMessageIp": "无效的 IP 地址",
+  "formErrorMessageIp": "无效的 IP 地址或主机名",
   "formErrorMessageMac": "无效的 MAC 地址",
   "formErrorMessagePort": "无效的端口",
   "formErrorMessageType": "未选择设备类型",

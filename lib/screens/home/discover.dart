@@ -15,9 +15,16 @@ import '../../widgets/universal_ui_components.dart';
 class DiscoverPage extends StatefulWidget {
   final Function(List<StorageDevice>, String?) updateDevicesList;
   final List<StorageDevice> devices;
+  final Future<String?> Function()? wifiIp;
+  final Stream<NetworkDevice> Function(String, void Function(double),
+      void Function(String, Map<int, String>))? scan;
 
   const DiscoverPage(
-      {Key? key, required this.updateDevicesList, required this.devices})
+      {Key? key,
+      required this.updateDevicesList,
+      required this.devices,
+      this.wifiIp,
+      this.scan})
       : super(key: key);
 
   @override
@@ -36,17 +43,12 @@ class _DiscoverPageState extends State<DiscoverPage> {
   late Future<String?> _subnetFuture;
 
   Future<String?> initSubnet() async {
-    final ip = await NetworkInfo().getWifiIP();
+    final ip = await (widget.wifiIp?.call() ?? NetworkInfo().getWifiIP());
     final address = ip == null ? null : InternetAddress.tryParse(ip);
     final subnet = address?.type == InternetAddressType.IPv4
         ? ip!.substring(0, ip.lastIndexOf('.'))
         : null;
 
-    if (!mounted) return ip;
-
-    setState(() {
-      _subnet = subnet;
-    });
     return subnet == null ? null : ip;
   }
 
@@ -56,28 +58,35 @@ class _DiscoverPageState extends State<DiscoverPage> {
   final Set<String> _rpcCandidates = {};
   bool _running = false;
   bool _resolvingNames = false;
+  bool _scanFailed = false;
+  int _generation = 0;
   final ValueNotifier<double> _progress = ValueNotifier<double>(0.0);
 
   Future<void> _deviceDiscovery() async {
+    _cancelDiscovery();
+    final generation = _generation;
     setState(() {
       _devices.clear();
       _rpcCandidates.clear();
       _running = true;
       _resolvingNames = false;
+      _scanFailed = false;
+      _subnet = null;
     });
     _progress.value = 0.0;
     String? ip;
     try {
       ip = await _subnetFuture;
-    } on Exception catch (error) {
-      if (!mounted) return;
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
       setState(() {
         _running = false;
+        _scanFailed = true;
       });
       debugPrint('Could not obtain Wi-Fi address: $error');
       return;
     }
-    if (!mounted) return;
+    if (!mounted || generation != _generation) return;
     if (ip == null) {
       setState(() {
         _running = false;
@@ -85,53 +94,61 @@ class _DiscoverPageState extends State<DiscoverPage> {
       return;
     }
     final subnet = ip.substring(0, ip.lastIndexOf('.'));
+    setState(() => _subnet = subnet);
     void progress(double value) {
-      if (mounted) _progress.value = value;
+      if (mounted && generation == _generation) _progress.value = value;
+    }
+
+    void onPorts(String address, Map<int, String> results) {
+      if (generation == _generation &&
+          (results[135] == 'open' || results[135] == 'cancelled')) {
+        _rpcCandidates.add(address);
+      }
     }
 
     await _runMethod(
-        'sockets',
-        findDevicesBySockets(subnet, progress,
-            onPortResults: (address, results) {
-          if (results[135] == 'open' || results[135] == 'cancelled') {
-            _rpcCandidates.add(address);
-          }
-        }));
-    if (!mounted) return;
+        'discovery',
+        widget.scan?.call(subnet, progress, onPorts) ??
+            findDevices(subnet, progress, onPortResults: onPorts),
+        generation);
+    if (!mounted || generation != _generation) return;
     final hosts = _devices.keys
         .map((address) => int.parse(address.split('.').last))
         .toList();
     if (hosts.isNotEmpty) {
       setState(() => _resolvingNames = true);
       await Future.wait([
-        _runMethod(
-            'NetBIOS', findDevicesByNetbios(ip, subnet, hostSuffixes: hosts)),
+        _runMethod('NetBIOS',
+            findDevicesByNetbios(ip, subnet, hostSuffixes: hosts), generation),
         _runMethod(
             'mDNS',
             findDevicesByUnicastPtr(ip, subnet,
-                port: 5353, label: 'mDNS', hostSuffixes: hosts)),
+                port: 5353, label: 'mDNS', hostSuffixes: hosts),
+            generation),
         _runMethod(
             'LLMNR',
             findDevicesByUnicastPtr(ip, subnet,
-                port: 5355, label: 'LLMNR', hostSuffixes: hosts)),
-        _runMethod('Windows RPC', _windowsNames()),
+                port: 5355, label: 'LLMNR', hostSuffixes: hosts),
+            generation),
+        _runMethod('Windows RPC', _windowsNames(), generation),
       ]);
     }
-    if (!mounted) return;
+    if (!mounted || generation != _generation) return;
     setState(() {
       _running = false;
     });
   }
 
-  Future<void> _runMethod(String method, Stream<NetworkDevice> stream) async {
+  Future<void> _runMethod(
+      String method, Stream<NetworkDevice> stream, int generation) async {
     final completion = Completer<void>();
     _completions.add(completion);
     late final StreamSubscription<NetworkDevice> subscription;
     subscription = stream.listen((device) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         final previous = _devices[device.ipAddress];
-        if (method == 'sockets' ||
+        if (method == 'discovery' ||
             (previous != null &&
                 previous.hostName.isEmpty &&
                 device.hostName.isNotEmpty)) {
@@ -140,6 +157,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
       });
     }, onError: (Object error, StackTrace stack) {
       debugPrint('Discovery $method failed: $error');
+      if (mounted && generation == _generation) {
+        setState(() => _scanFailed = true);
+      }
       if (!completion.isCompleted) completion.complete();
     }, onDone: () {
       if (!completion.isCompleted) completion.complete();
@@ -173,14 +193,21 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   @override
   void dispose() {
+    _cancelDiscovery();
+    _progress.dispose();
+    super.dispose();
+  }
+
+  void _cancelDiscovery() {
+    _generation++;
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
     for (final completion in _completions) {
       if (!completion.isCompleted) completion.complete();
     }
-    _progress.dispose();
-    super.dispose();
+    _subscriptions.clear();
+    _completions.clear();
   }
 
   @override
@@ -210,11 +237,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
     return RefreshIndicator(
       // on refresh call network method and update the list
       onRefresh: () async {
-        // on refresh should just be called when a scan of the network is done
-        if (!_running) {
-          _subnetFuture = initSubnet();
-          _deviceDiscovery();
-        }
+        _subnetFuture = initSubnet();
+        await _deviceDiscovery();
       },
       child: Column(
         children: [
@@ -226,10 +250,16 @@ class _DiscoverPageState extends State<DiscoverPage> {
                       value: _resolvingNames ? null : value))),
           Expanded(
             child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: AppConstants.screenPaddingScrollView,
               children: [
                 TextTitle(
                   children: [
+                    if (_scanFailed)
+                      Text(AppLocalizations.of(context)!.discoverScanFailed),
+                    if (Platform.isIOS)
+                      Text(AppLocalizations.of(context)!
+                          .discoverIcmpUnavailable),
                     getSubnetInfo(),
                   ],
                 ),

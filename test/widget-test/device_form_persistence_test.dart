@@ -88,6 +88,50 @@ void main() {
     updates = [];
   });
 
+  testWidgets('typing a hostname is accepted and saved without formatting',
+      (tester) async {
+    await openForm(tester);
+    final form = tester.widget<TestDeviceForm>(find.byType(TestDeviceForm));
+    final field = find.byWidgetPredicate((widget) =>
+        widget is TextFormField && widget.controller == form.controllerIp);
+    await tester.tap(field);
+    await tester.enterText(field, '');
+    for (final character in 'My-PC2.local.'.split('')) {
+      tester.testTextInput.updateEditingValue(TextEditingValue(
+        text: form.controllerIp.text + character,
+        selection:
+            TextSelection.collapsed(offset: form.controllerIp.text.length + 1),
+      ));
+      await tester.pump();
+    }
+    expect(form.controllerIp.text, 'My-PC2.local.');
+    expect(form.getDevice.ipAddress, 'My-PC2.local.');
+    await tester.tap(find.text('Apply'));
+    await tester.pump();
+    expect(operations.saveCalls, 1);
+    expect(find.text('Save Anyways'), findsNothing);
+    operations.save.complete(([device], device));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('malformed address offers save anyway', (tester) async {
+    await openForm(tester);
+    final form = tester.widget<TestDeviceForm>(find.byType(TestDeviceForm));
+    final field = find.byWidgetPredicate((widget) =>
+        widget is TextFormField && widget.controller == form.controllerIp);
+    await tester.enterText(field, '999.168.1.1');
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(operations.saveCalls, 0);
+    expect(find.text('Save Anyways'), findsOneWidget);
+    await tester.tap(find.text('Save Anyways'));
+    await tester.pump();
+    expect(operations.saveCalls, 1);
+    expect(form.getDevice.ipAddress, '999.168.1.1');
+    operations.save.complete(([device], device));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets(
       'save failure keeps the form open and retry updates after success',
       (tester) async {

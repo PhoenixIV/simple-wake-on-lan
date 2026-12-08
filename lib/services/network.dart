@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:wake_on_lan/wake_on_lan.dart';
 import 'data.dart';
 import 'form_input_formatters.dart';
+import 'host_address.dart';
+import 'wake_packets.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 
 // Socket based discovery.
@@ -15,6 +17,173 @@ const _socketHostConcurrency = 40;
 const _socketTimeout = Duration(milliseconds: 400);
 // ECONNREFUSED on Linux/Android, macOS/iOS and Windows: host answered with RST
 const _refusedCodes = [111, 61, 10061];
+const _icmpConcurrency = 20;
+
+typedef ReachabilityProbe = Stream<bool> Function(String address);
+
+/// A single, cancellable Android ping. A timeout is inconclusive, not offline.
+Stream<bool> probeIcmpHost(String address) {
+  Process? process;
+  var cancelled = false;
+  late StreamController<bool> controller;
+  controller = StreamController<bool>(onListen: () async {
+    try {
+      final started =
+          await Process.start('ping', ['-c', '1', '-W', '1', address]);
+      process = started;
+      if (cancelled) {
+        started.kill();
+        return;
+      }
+      started.stdout.drain<void>();
+      started.stderr.drain<void>();
+      final exitCode = await started.exitCode.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () {
+          started.kill();
+          return 1;
+        },
+      );
+      if (!cancelled) {
+        if (exitCode == 0 || exitCode == 1) {
+          controller.add(exitCode == 0);
+        } else {
+          controller.addError(StateError('ICMP ping failed ($exitCode)'));
+        }
+      }
+    } catch (error, stack) {
+      if (!cancelled) controller.addError(error, stack);
+    } finally {
+      if (!cancelled) await controller.close();
+    }
+  }, onCancel: () {
+    cancelled = true;
+    process?.kill();
+  });
+  return controller.stream;
+}
+
+/// Runs the socket scan first, then probes only the remaining addresses.
+/// The ICMP implementation runs on Android; iOS currently lacks a safe
+/// cancellable plugin implementation.
+Stream<NetworkDevice> findDevices(
+  String prefix,
+  void Function(double) progress, {
+  void Function(String ip, Map<int, String> results)? onPortResults,
+  Stream<NetworkDevice> Function(void Function(double))? socketScan,
+  ReachabilityProbe? icmpProbe,
+  Future<String> Function(String)? lookupName,
+  int hostCount = 254,
+  int concurrency = _icmpConcurrency,
+}) {
+  final useIcmp = icmpProbe != null || Platform.isAndroid;
+  final probe = icmpProbe ?? probeIcmpHost;
+  final names = lookupName ?? _reverseName;
+  final seen = <String>{};
+  final active = <StreamSubscription<bool>, Completer<bool>>{};
+  StreamSubscription<NetworkDevice>? sockets;
+  final socketDone = Completer<void>();
+  var cancelled = false;
+  late StreamController<NetworkDevice> controller;
+
+  Future<void> run() async {
+    try {
+      final stream = socketScan
+              ?.call((v) => progress(v * (useIcmp ? .5 : 1))) ??
+          findDevicesBySockets(prefix, (v) => progress(v * (useIcmp ? .5 : 1)),
+              onPortResults: onPortResults);
+      sockets = stream.listen((device) {
+        if (!cancelled && seen.add(device.ipAddress)) controller.add(device);
+      }, onError: (Object error, StackTrace stack) {
+        if (!socketDone.isCompleted) socketDone.completeError(error, stack);
+      }, onDone: () {
+        if (!socketDone.isCompleted) socketDone.complete();
+      }, cancelOnError: true);
+      await socketDone.future;
+      if (cancelled) return;
+      if (useIcmp) {
+        var index = 1;
+        var completed = 0;
+        Future<void> worker() async {
+          while (!cancelled && index <= hostCount) {
+            final address = '$prefix.${index++}';
+            if (!seen.contains(address)) {
+              final result = Completer<bool>();
+              late StreamSubscription<bool> subscription;
+              subscription = probe(address).listen((value) {
+                if (!result.isCompleted) result.complete(value);
+              }, onError: (Object error, StackTrace stack) {
+                if (!result.isCompleted) result.completeError(error, stack);
+              }, onDone: () {
+                if (!result.isCompleted) result.complete(false);
+              });
+              active[subscription] = result;
+              bool reachable;
+              try {
+                reachable = await result.future;
+              } finally {
+                active.remove(subscription);
+                await subscription.cancel();
+              }
+              if (cancelled) return;
+              if (reachable && seen.add(address)) {
+                final name = await names(address);
+                if (!cancelled) {
+                  controller
+                      .add(NetworkDevice(ipAddress: address, hostName: name));
+                }
+              }
+            }
+            if (!cancelled) progress(.5 + .5 * ++completed / hostCount);
+          }
+        }
+
+        await Future.wait(List.generate(concurrency, (_) => worker()),
+            eagerError: true);
+      }
+      if (!cancelled) progress(1);
+    } catch (error, stack) {
+      if (!cancelled) {
+        cancelled = true;
+        for (final entry in active.entries.toList()) {
+          if (!entry.value.isCompleted) entry.value.complete(false);
+          entry.key.cancel();
+        }
+        controller.addError(error, stack);
+        await controller.close();
+      }
+    } finally {
+      if (!cancelled) await controller.close();
+    }
+  }
+
+  controller = StreamController<NetworkDevice>(
+      onListen: run,
+      onCancel: () {
+        cancelled = true;
+        sockets?.cancel();
+        if (!socketDone.isCompleted) socketDone.complete();
+        for (final entry in active.entries.toList()) {
+          if (!entry.value.isCompleted) entry.value.complete(false);
+          entry.key.cancel();
+        }
+      });
+  return controller.stream;
+}
+
+Future<String> _reverseName(String address) async {
+  try {
+    final host = (await InternetAddress(address)
+            .reverse()
+            .timeout(const Duration(seconds: 2)))
+        .host;
+    return host == address ? '' : host;
+  } on SocketException {
+    return '';
+  } on TimeoutException {
+    return '';
+  }
+}
 
 /// MAC discovery findings: ../../docs/mac-discovery.md.
 Stream<NetworkDevice> findDevicesBySockets(
@@ -128,9 +297,28 @@ Future<List<String>> probeSocketHost(String address, List<int> ports,
 
 /// Reports whether any of the discovery ports accepted or refused a connection.
 Future<bool> isDeviceReachable(String address,
-    {List<int> ports = _socketPorts}) async {
-  final results = await probeSocketHost(address, ports);
-  return results.any((result) => result == 'open' || result == 'refused');
+    {List<int> ports = _socketPorts,
+    Future<List<String>> Function(String, List<int>)? socketProbe,
+    ReachabilityProbe? icmpProbe,
+    Future<List<InternetAddress>> Function(String)? lookupHost}) async {
+  var target = address;
+  if (InternetAddress.tryParse(address) == null) {
+    final addresses = await (lookupHost ?? InternetAddress.lookup)(address)
+        .timeout(const Duration(seconds: 2));
+    if (addresses.isEmpty) throw SocketException('No address for $address');
+    target = addresses
+        .firstWhere((a) => a.type == InternetAddressType.IPv4,
+            orElse: () => addresses.first)
+        .address;
+  }
+  final results = await (socketProbe ?? probeSocketHost)(target, ports);
+  if (results.any((result) => result == 'open' || result == 'refused')) {
+    return true;
+  }
+  if (icmpProbe != null || Platform.isAndroid) {
+    return await (icmpProbe ?? probeIcmpHost)(target).first;
+  }
+  return false;
 }
 
 Future<void> _scanSubnetSockets(List<Object?> args) async {
@@ -187,7 +375,7 @@ Stream<Message> sendWolPackage(
   final int? port = device.wolPort;
   bool invalid = false;
 
-  if (!IPv4Address.validate(ip)) {
+  if (!isValidHostAddress(ip)) {
     yield Message(
         text: AppLocalizations.of(context)!.homeWolCardIp(ip),
         type: MsgType.error);
@@ -221,35 +409,48 @@ Stream<Message> sendWolPackage(
   yield Message(text: AppLocalizations.of(context)!.homeWolCardValid);
   yield Message(text: AppLocalizations.of(context)!.homeWolCardSendWol);
 
-  IPv4Address ipv4Address = IPv4Address(ip);
-  MACAddress macAddress = MACAddress(normalizedMac);
-
-  // sometimes only a broadcast works to wake a device so a broadcast is sent additionally
-
-  final subnet = ip.substring(0, ip.lastIndexOf("."));
-  final broadcast = "$subnet.255";
-  IPv4Address ipv4Broadcast = IPv4Address(broadcast);
-
   // get localisation string beforehand to avoid using BuildContexts across async gaps
-  String homeWolCardSendWolSuccess =
+  final homeWolCardSendWolSuccess =
       AppLocalizations.of(context)!.homeWolCardSendWolSuccess(ip);
-  String homeWolCardSendWolFail =
+  final homeWolCardSendWolFail =
       AppLocalizations.of(context)!.homeWolCardSendWolFail(ip);
-  String homeWolCardStatusInfo =
+  final homeWolCardResolveFail =
+      AppLocalizations.of(context)!.homeWolCardResolveFail(ip);
+  final homeWolCardBroadcastUnavailable =
+      AppLocalizations.of(context)!.homeWolCardBroadcastUnavailable;
+  final homeWolCardBroadcastOffSubnet =
+      AppLocalizations.of(context)!.homeWolCardBroadcastOffSubnet;
+  final homeWolCardStatusInfo =
       AppLocalizations.of(context)!.homeWolCardStatusInfo;
-  String homeWolCardStatusSuccess =
+  final homeWolCardStatusSuccess =
       AppLocalizations.of(context)!.homeWolCardStatusSuccess;
-  String homeWolCardStatusFail =
+  final homeWolCardStatusFail =
       AppLocalizations.of(context)!.homeWolCardStatusFail;
 
+  late final InternetAddress target;
   try {
-    WakeOnLAN wol = WakeOnLAN(ipv4Address, macAddress, port: port!);
-    await wol.wake(repeat: 3);
-    await Future.delayed(const Duration(seconds: 1));
-    WakeOnLAN wolBroadcast = WakeOnLAN(ipv4Broadcast, macAddress, port: port);
-    await wolBroadcast.wake(repeat: 3);
+    target = await resolveHostAddress(ip);
+  } on SocketException {
+    yield Message(text: homeWolCardResolveFail, type: MsgType.error);
+    return;
+  } on TimeoutException {
+    yield Message(text: homeWolCardResolveFail, type: MsgType.error);
+    return;
+  }
+
+  try {
+    final result = await sendWakePackets(
+      address: IPv4Address(target.address),
+      macAddress: MACAddress(normalizedMac),
+      port: port!,
+    );
+    if (result == BroadcastResult.unavailable) {
+      yield Message(text: homeWolCardBroadcastUnavailable);
+    } else if (result == BroadcastResult.offSubnet) {
+      yield Message(text: homeWolCardBroadcastOffSubnet);
+    }
     yield Message(text: homeWolCardSendWolSuccess, type: MsgType.check);
-  } catch (e) {
+  } on Exception {
     yield Message(text: homeWolCardSendWolFail, type: MsgType.error);
     return;
   }
@@ -270,7 +471,13 @@ Stream<Message> sendWolPackage(
         text: AppLocalizations.of(context)!.homeWolCardStatusCheck(tries),
         type: MsgType.status);
 
-    online = await isDeviceReachable(ip);
+    try {
+      online = await isDeviceReachable(target.address);
+    } on Exception catch (error) {
+      debugPrint('Device status check failed (${error.runtimeType}).');
+      yield Message(text: homeWolCardStatusFail, type: MsgType.error);
+      return;
+    }
     if (!online && tries < maxChecks && checkWatch.elapsed < checkInterval) {
       await Future.delayed(checkInterval - checkWatch.elapsed);
     }
