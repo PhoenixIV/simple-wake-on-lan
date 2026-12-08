@@ -17,7 +17,7 @@
   "genericWarning": "警告",
   "@HOME": {},
   "homeSortAlphabetical": "按名称",
-  "homeSortRecent": "最近添加",
+  "homeSortRecent": "最近修改",
   "homeSortType": "按类型",
   "homeAddDeviceButton": "添加设备",
   "homeNoDevices": "暂无设备，点击下方 + 按钮添加",

@@ -14,6 +14,8 @@ import '../../widgets/universal_ui_components.dart';
 // This is the type used by the popup menu below.
 enum SortingOrder { alphabetical, recently, type }
 
+final homeRouteObserver = RouteObserver<PageRoute<dynamic>>();
+
 class HomePage extends StatefulWidget {
   HomePage(
       {super.key,
@@ -21,7 +23,9 @@ class HomePage extends StatefulWidget {
       required this.onSelectedMenuChange,
       required this.selectedMenu,
       required this.onSelectedDeviceTypesChange,
-      required this.deviceTypesValues});
+      required this.deviceTypesValues,
+      this.loadDevices,
+      this.statusProbe});
 
   final String title;
 
@@ -31,13 +35,19 @@ class HomePage extends StatefulWidget {
   final ValueChanged<List<bool>> onSelectedDeviceTypesChange;
   final List<bool> deviceTypesValues;
 
+  @visibleForTesting
+  final Future<List<StorageDevice>> Function()? loadDevices;
+  @visibleForTesting
+  final Future<bool?> Function(String)? statusProbe;
+
   final chipsDeviceTypes = AppConstants().getChipsDeviceTypes();
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage>
+    with WidgetsBindingObserver, RouteAware {
   final _deviceStorage = DeviceStorage();
   List<StorageDevice> _devicesRaw = [];
   List<StorageDevice> _devices = [];
@@ -49,16 +59,64 @@ class _HomePageState extends State<HomePage> {
   late SortingOrder selectedMenu = widget.selectedMenu;
 
   Timer? _statusTimer;
+  int _statusGeneration = 0;
+  final Map<String, int> _deviceChecks = {};
+  bool _routeVisible = true;
+  late bool _foreground;
+  PageRoute<dynamic>? _route;
+
+  bool get _statusActive => _foreground && _routeVisible;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     _initializeDevices();
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<dynamic> && route != _route) {
+      homeRouteObserver.unsubscribe(this);
+      _route = route;
+      _routeVisible = route.isCurrent;
+      homeRouteObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPushNext() {
+    _routeVisible = false;
+    _stopStatusChecks();
+  }
+
+  @override
+  void didPopNext() {
+    _routeVisible = true;
+    if (_foreground) _restartStatusChecks();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground = state == AppLifecycleState.resumed;
+    if (_foreground == foreground) return;
+    _foreground = foreground;
+    if (_statusActive) {
+      _restartStatusChecks();
+    } else {
+      _stopStatusChecks();
+    }
+  }
+
+  @override
   void dispose() {
-    _statusTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    homeRouteObserver.unsubscribe(this);
+    _stopStatusChecks();
     super.dispose();
   }
 
@@ -70,15 +128,15 @@ class _HomePageState extends State<HomePage> {
     });
 
     try {
-      final devices = await _deviceStorage.loadDevices();
+      final devices =
+          await (widget.loadDevices ?? _deviceStorage.loadDevices)();
       if (!mounted) return;
       setState(() {
         _devicesRaw = devices;
       });
       filterDevicesByType();
       sortDevices();
-      _statusTimer?.cancel();
-      _startStatusChecks();
+      _restartStatusChecks();
     } on Exception catch (error) {
       debugPrint('Failed to load devices (${error.runtimeType}).');
       if (mounted) {
@@ -140,39 +198,67 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// Check devices periodically in the background.
-  void _startStatusChecks() {
-    checkAllDevicesStatus();
+  void _stopStatusChecks() {
+    _statusTimer?.cancel();
+    _statusTimer = null;
+    _statusGeneration++;
+    _deviceChecks.clear();
+  }
+
+  Future<void> _restartStatusChecks() {
+    _stopStatusChecks();
+    if (!mounted) return Future.value();
+    setState(() {
+      for (final device in _devicesRaw) {
+        device.isOnline = null;
+      }
+    });
+    if (!_statusActive) return Future.value();
     _statusTimer = Timer.periodic(
         const Duration(seconds: AppConstants.homeStatusInterval), (timer) {
       checkAllDevicesStatus();
     });
+    return checkAllDevicesStatus();
   }
 
-  /// updates the status of all devices in [_devices]
+  /// Check all devices, including those hidden by the current filter.
   Future<void> checkAllDevicesStatus() async {
-    for (StorageDevice device in _devices) {
-      checkDeviceStatus(device);
-    }
+    await Future.wait(_devicesRaw.map(checkDeviceStatus));
   }
 
   /// Check a device and update the UI.
   /// if the widget is not mounted anymore, the function will stop
   Future<void> checkDeviceStatus(StorageDevice device) async {
-    try {
-      final isOnline = await isDeviceReachable(device.ipAddress);
-      if (mounted) {
-        setState(() {
-          device.isOnline = isOnline;
-        });
-      }
-    } on Exception catch (error) {
+    final generation = _statusGeneration;
+    final check = (_deviceChecks[device.id] ?? 0) + 1;
+    _deviceChecks[device.id] = check;
+    bool isCurrent() =>
+        mounted &&
+        _statusActive &&
+        generation == _statusGeneration &&
+        _deviceChecks[device.id] == check &&
+        _devicesRaw.any((item) => identical(item, device));
+    void handleError(Object error) {
       debugPrint('Device status check failed (${error.runtimeType}).');
-      if (mounted) {
+      if (isCurrent()) {
         setState(() {
           device.isOnline = null;
         });
       }
+    }
+
+    try {
+      final isOnline =
+          await (widget.statusProbe ?? deviceReachability)(device.ipAddress);
+      if (isCurrent()) {
+        setState(() {
+          device.isOnline = isOnline;
+        });
+      }
+    } on StateError catch (error) {
+      handleError(error);
+    } on Exception catch (error) {
+      handleError(error);
     }
   }
 
@@ -204,15 +290,31 @@ class _HomePageState extends State<HomePage> {
           itemBuilder: (BuildContext context) => <PopupMenuEntry<SortingOrder>>[
             PopupMenuItem<SortingOrder>(
               value: SortingOrder.alphabetical,
-              child: Text(AppLocalizations.of(context)!.homeSortAlphabetical),
+              child: Row(children: [
+                const Icon(Icons.sort_by_alpha),
+                const SizedBox(width: 12),
+                Flexible(
+                    child: Text(
+                        AppLocalizations.of(context)!.homeSortAlphabetical)),
+              ]),
             ),
             PopupMenuItem<SortingOrder>(
               value: SortingOrder.recently,
-              child: Text(AppLocalizations.of(context)!.homeSortRecent),
+              child: Row(children: [
+                const Icon(Icons.update),
+                const SizedBox(width: 12),
+                Flexible(
+                    child: Text(AppLocalizations.of(context)!.homeSortRecent)),
+              ]),
             ),
             PopupMenuItem<SortingOrder>(
               value: SortingOrder.type,
-              child: Text(AppLocalizations.of(context)!.homeSortType),
+              child: Row(children: [
+                const Icon(Icons.devices_other),
+                const SizedBox(width: 12),
+                Flexible(
+                    child: Text(AppLocalizations.of(context)!.homeSortType)),
+              ]),
             ),
           ],
         ),
@@ -256,33 +358,21 @@ class _HomePageState extends State<HomePage> {
 
   /// callback function for updating the list of devices
   /// [devices] is the list of devices
-  /// [deviceId] is checked immediately in addition to the background timer.
-  /// If it is null (for example after deletion), no device is checked.
+  /// Refreshes status after changes, including deletion.
   updateDevicesList(List<StorageDevice> devices, String? deviceId) {
     if (!mounted) return;
     setState(() {
       _devicesRaw = devices;
       filterDevicesByType();
       sortDevices();
-      if (deviceId != null) {
-        StorageDevice device =
-            devices.firstWhere((element) => element.id == deviceId);
-        // set online state to null because online state is not known yet
-        device.isOnline = null;
-        checkDeviceStatus(device);
-      }
     });
+    _restartStatusChecks();
   }
 
   Widget buildListview() {
     return RefreshIndicator(
       onRefresh: () async {
-        _statusTimer?.cancel();
-        // set online state for all devices to null because online state is not known yet
-        for (StorageDevice device in _devices) {
-          device.isOnline = null;
-        }
-        _startStatusChecks();
+        await _restartStatusChecks();
       },
       child: ListView(
         padding: AppConstants.screenPaddingScrollView,
@@ -454,48 +544,63 @@ class _HomePageState extends State<HomePage> {
       required String title,
       required String subtitle1,
       required String subtitle2}) {
-    return customDualChoiceAlertdialog(
-        title: title != "" ? title : null,
-        child: (subtitle1 != "" || subtitle2 != "" || device.isOnline != null)
-            ? Column(
-                children: [
-                  if (device.isOnline != null)
-                    Text(
-                        device.isOnline!
-                            ? AppLocalizations.of(context)!.homeDeviceCardOnline
-                            : AppLocalizations.of(context)!
-                                .homeDeviceCardOffline,
-                        style: TextStyle(
-                            color: device.isOnline!
-                                ? AppConstants.successMessageColor
-                                : Theme.of(context).colorScheme.error)),
-                  if (subtitle1 != "") Text(subtitle1),
-                  if (subtitle2 != "") Text(subtitle2),
-                ],
-              )
-            : null,
-        icon: getIcon(device.deviceType),
-        iconColor: device.isOnline != null
-            ? device.isOnline!
-                ? AppConstants.successMessageColor
-                : Theme.of(context).colorScheme.error
-            : null,
-        leftText: AppLocalizations.of(context)!.homeDeviceCardWakeButton,
-        rightText: AppLocalizations.of(context)!.homeDeviceCardEditButton,
-        leftIcon: AppConstants.wakeUp,
-        rightIcon: AppConstants.edit,
-        leftOnPressed: () => {Navigator.pop(context), showWakeUpDialog(device)},
-        rightOnPressed: () => {
-              Navigator.of(context).pop(),
+    final strings = AppLocalizations.of(context)!;
+    return AlertDialog(
+      title: Row(
+        children: [
+          Icon(getIcon(device.deviceType)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(title)),
+          IconButton(
+            tooltip: strings.homeDeviceCardEditButton,
+            icon: const Icon(AppConstants.edit),
+            onPressed: () {
+              Navigator.of(context).pop();
               showCustomBottomSheet(
                   context: context,
                   formPage: EditDeviceFormPage(
-                      title: AppLocalizations.of(context)!
-                          .homeEditDeviceAlertTitle,
+                      title: strings.homeEditDeviceAlertTitle,
                       device: device,
                       devices: _devicesRaw,
-                      onSubmitDeviceCallback: updateDevicesList))
-            });
+                      onSubmitDeviceCallback: updateDevicesList));
+            },
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (device.isOnline != null)
+              Text(
+                device.isOnline!
+                    ? strings.homeDeviceCardOnline
+                    : strings.homeDeviceCardOffline,
+                style: TextStyle(
+                  color: device.isOnline!
+                      ? AppConstants.successMessageColor
+                      : Theme.of(context).colorScheme.error,
+                ),
+              ),
+            if (subtitle1 != "") Text(subtitle1),
+            if (subtitle2 != "") Text(subtitle2),
+            const SizedBox(height: 24),
+            SizedBox(
+              height: 56,
+              child: FilledButton.icon(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  showWakeUpDialog(device);
+                },
+                icon: const Icon(AppConstants.wakeUp),
+                label: Text(strings.homeDeviceCardWakeButton),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   /// shows the Alert Dialog for waking the device.

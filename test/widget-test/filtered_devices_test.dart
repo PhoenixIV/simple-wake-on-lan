@@ -80,7 +80,13 @@ void main() {
     await tester.tap(find.text('Visible'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('Edit'));
+    expect(
+        find.ancestor(
+          of: find.text('Wake Up'),
+          matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+        ),
+        findsOneWidget);
+    await tester.tap(find.byTooltip('Edit'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     final form =

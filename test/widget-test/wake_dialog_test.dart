@@ -27,6 +27,51 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  testWidgets('online devices still have a prominent working wake action',
+      (tester) async {
+    final device = StorageDevice(
+      id: 'test',
+      hostName: 'Test',
+      ipAddress: 'invalid..ip',
+      macAddress: 'invalid',
+      modified: DateTime(2023),
+      wolPort: 9,
+    );
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: HomePage(
+        title: 'Home',
+        onSelectedMenuChange: (_) {},
+        selectedMenu: SortingOrder.alphabetical,
+        onSelectedDeviceTypesChange: (_) {},
+        deviceTypesValues:
+            List.filled(AppConstants().getChipsDeviceTypes().length, true),
+        loadDevices: () async => [device],
+        statusProbe: (_) async => true,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test'));
+    await tester.pumpAndSettle();
+    expect(find.text('Device is online'), findsOneWidget);
+    final wake = find.ancestor(
+      of: find.text('Wake Up'),
+      matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+    );
+    expect(tester.getSize(wake).height, greaterThanOrEqualTo(56));
+    await tester.tap(wake);
+    await tester.pumpAndSettle();
+    expect(find.text('Waking up...'), findsOneWidget);
+    expect(find.textContaining('invalid IPv4 address'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('rebuilding the wake dialog retains its original stream',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
@@ -177,5 +222,52 @@ void main() {
         socket.close();
       }
     });
+  });
+
+  testWidgets('wake reports reachability errors instead of failing its stream',
+      (tester) async {
+    const networkInfo = MethodChannel('dev.fluttercommunity.plus/network_info');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(networkInfo, (_) async => null);
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(networkInfo, null);
+    });
+
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Builder(builder: (currentContext) {
+        context = currentContext;
+        return const SizedBox();
+      }),
+    ));
+
+    for (final error in [
+      StateError('ICMP failed'),
+      Exception('probe failed')
+    ]) {
+      final messages = await tester.runAsync(() => sendWolPackage(
+            context: context,
+            device: NetworkDevice(
+              ipAddress: '127.0.0.1',
+              macAddress: '00:11:22:33:44:55',
+              wolPort: 9,
+            ),
+            statusProbe: (_) async => throw error,
+          ).toList());
+      expect(messages, isNotNull);
+      expect(messages!.last.type, MsgType.error);
+      expect(messages.last.text,
+          AppLocalizations.of(context)!.homeWolCardStatusFail);
+      expect(messages.where((message) => message.type == MsgType.status),
+          hasLength(1));
+    }
   });
 }

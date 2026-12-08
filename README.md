@@ -56,7 +56,11 @@ Discovery does not scan beyond that /24 even on larger subnets. Device names
 are looked up as devices are discovered and appear when available; names and
 MAC addresses may still need to be entered manually. Firewalls and silent
 devices can affect discovery and status checks; a lack of response does not
-prove a device is offline.
+prove a device is offline. Home status checks try TCP first, then ICMP on
+Android and iOS if TCP is inconclusive. Status is unknown while refreshing or
+if a check fails; a completed check with no response is shown as offline, but
+does not prove the device is offline. Returning to the app or home screen
+refreshes the displayed status.
 
 Wake destinations may be IPv4 addresses or hostnames resolving to IPv4. The
 app sends direct packets and, for targets on the local Wi-Fi subnet, also sends
@@ -65,7 +69,9 @@ the target is outside it, only direct packets are sent and the app reports this.
 
 [MAC address discovery investigation](docs/mac-discovery.md)
 
-The app stores the added devices in a `json` file which can be exported and imported within the app UI. An example of the file structure is shown below:
+The app stores the added devices in a `json` file which can be exported and
+imported within the app UI. Devices without a recognized `deviceType` use the
+default desktop icon. An example of the file structure is shown below:
 ```json
 [
   {
@@ -74,7 +80,7 @@ The app stores the added devices in a `json` file which can be exported and impo
     "ipAddress": "192.168.1.9",
     "macAddress": "12:12:12:12:12:12",
     "wolPort": 9,
-    "deviceType": "computer",
+    "deviceType": "desktop",
     "modified": "2023-04-14T14:17:45.974511"
   },
   {

@@ -47,6 +47,7 @@ class MyApp extends StatelessWidget {
       dark: appDarkTheme(useWallpaperColors),
       initial: savedThemeMode ?? AdaptiveThemeMode.system,
       builder: (ThemeData light, ThemeData dark) => MaterialApp(
+        navigatorObservers: [homeRouteObserver],
         onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
         localizationsDelegates: const [
           AppLocalizations.delegate,
@@ -85,6 +86,11 @@ class _MyHomePageState extends State<MyHomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final surface = Theme.of(context).colorScheme.surfaceVariant;
+    final iconBrightness =
+        ThemeData.estimateBrightnessForColor(surface) == Brightness.dark
+            ? Brightness.light
+            : Brightness.dark;
     final screens = [
       HomePage(
           title: AppLocalizations.of(context)!.homePageTitle,
@@ -107,13 +113,13 @@ class _MyHomePageState extends State<MyHomePage> {
     ];
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent, //top status bar
-        systemNavigationBarColor: Theme.of(context)
-            .colorScheme
-            .surfaceVariant, // navigation bar color, the one Im looking for
-        statusBarIconBrightness: Brightness.dark, // status bar icons' color
-        systemNavigationBarIconBrightness:
-            Brightness.dark, //navigation bar icons' color
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: surface,
+        statusBarIconBrightness: iconBrightness,
+        statusBarBrightness: iconBrightness == Brightness.light
+            ? Brightness.dark
+            : Brightness.light,
+        systemNavigationBarIconBrightness: iconBrightness,
       ),
       child: Scaffold(
         body: screens[selectedNavigationIndex],
