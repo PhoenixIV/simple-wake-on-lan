@@ -42,9 +42,6 @@ dependencies:
 
 
   multicast_dns: ^0.3.2+3
-  network_tools: ^3.0.0+3
-  dart_ping: ^8.0.1
-  dart_ping_ios: ^3.0.0
   network_info_plus: ^3.0.2
   path_provider: ^2.0.14
   uuid: ^3.0.7

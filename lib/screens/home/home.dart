@@ -48,7 +48,7 @@ class _HomePageState extends State<HomePage> {
 
   late SortingOrder selectedMenu = widget.selectedMenu;
 
-  Timer? _pingDevicesTimer;
+  Timer? _statusTimer;
 
   @override
   void initState() {
@@ -56,13 +56,13 @@ class _HomePageState extends State<HomePage> {
     _loadDevices().then((value) => {
           filterDevicesByType(),
           sortDevices(),
-          _pingDevices(),
+          _startStatusChecks(),
         });
   }
 
   @override
   void dispose() {
-    _pingDevicesTimer?.cancel();
+    _statusTimer?.cancel();
     super.dispose();
   }
 
@@ -131,12 +131,11 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// ping devices periodically in the background to get the current status
-  /// of the devices and update the ui accordingly
-  void _pingDevices() {
+  /// Check devices periodically in the background.
+  void _startStatusChecks() {
     checkAllDevicesStatus();
-    _pingDevicesTimer = Timer.periodic(
-        const Duration(seconds: AppConstants.homePingInterval), (timer) {
+    _statusTimer = Timer.periodic(
+        const Duration(seconds: AppConstants.homeStatusInterval), (timer) {
       checkAllDevicesStatus();
     });
   }
@@ -148,11 +147,10 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// ping a device and update the ui accordingly
-  /// [device] is the device to ping
+  /// Check a device and update the UI.
   /// if the widget is not mounted anymore, the function will stop
   Future<void> checkDeviceStatus(StorageDevice device) async {
-    bool isOnline = await pingDevice(ipAddress: device.ipAddress);
+    bool isOnline = await isDeviceReachable(device.ipAddress);
     if (mounted) {
       setState(() {
         device.isOnline = isOnline;
@@ -245,12 +243,12 @@ class _HomePageState extends State<HomePage> {
   Widget buildListview() {
     return RefreshIndicator(
       onRefresh: () async {
-        _pingDevicesTimer?.cancel();
+        _statusTimer?.cancel();
         // set online state for all devices to null because online state is not known yet
         for (StorageDevice device in _devices) {
           device.isOnline = null;
         }
-        _pingDevices();
+        _startStatusChecks();
       },
       child: ListView(
         padding: AppConstants.screenPaddingScrollView,

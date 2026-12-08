@@ -14,6 +14,8 @@ void main() {
       expect(
           results.every((result) => result == 'open' || result == 'cancelled'),
           isTrue);
+      expect(
+          await isDeviceReachable('127.0.0.1', ports: [server.port]), isTrue);
     } finally {
       await server.close();
     }
@@ -24,5 +26,6 @@ void main() {
     final port = server.port;
     await server.close();
     expect(await probeSocketHost('127.0.0.1', [port]), ['refused']);
+    expect(await isDeviceReachable('127.0.0.1', ports: [port]), isTrue);
   });
 }

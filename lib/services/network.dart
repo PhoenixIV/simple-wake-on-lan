@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:ui' as ui;
 
-import 'package:dart_ping/dart_ping.dart';
 import 'package:flutter/material.dart';
 import 'dart:io';
 import 'package:wake_on_lan/wake_on_lan.dart';
@@ -110,6 +109,13 @@ Future<List<String>> probeSocketHost(String address, List<int> ports,
   return results;
 }
 
+/// Reports whether any of the discovery ports accepted or refused a connection.
+Future<bool> isDeviceReachable(String address,
+    {List<int> ports = _socketPorts}) async {
+  final results = await probeSocketHost(address, ports);
+  return results.any((result) => result == 'open' || result == 'refused');
+}
+
 Future<void> _scanSubnetSockets(List<Object?> args) async {
   final sendPort = args[0] as SendPort;
   final prefix = args[1] as String;
@@ -211,12 +217,12 @@ Stream<Message> sendWolPackage(
   // get localisation string beforehand to avoid using BuildContexts across async gaps
   String homeWolCardSendWolSuccess =
       AppLocalizations.of(context)!.homeWolCardSendWolSuccess(ip);
-  String homeWolCardPingInfo =
-      AppLocalizations.of(context)!.homeWolCardPingInfo;
-  String homeWolCardPingSuccess =
-      AppLocalizations.of(context)!.homeWolCardPingSuccess;
-  String homeWolCardPingFail =
-      AppLocalizations.of(context)!.homeWolCardPingFail;
+  String homeWolCardStatusInfo =
+      AppLocalizations.of(context)!.homeWolCardStatusInfo;
+  String homeWolCardStatusSuccess =
+      AppLocalizations.of(context)!.homeWolCardStatusSuccess;
+  String homeWolCardStatusFail =
+      AppLocalizations.of(context)!.homeWolCardStatusFail;
 
   try {
     WakeOnLAN wol = WakeOnLAN(ipv4Address, macAddress, port: port!);
@@ -231,34 +237,31 @@ Stream<Message> sendWolPackage(
         type: MsgType.error);
   }
 
-  // ping device until it is online
-  yield Message(text: homeWolCardPingInfo);
+  yield Message(text: homeWolCardStatusInfo);
   bool online = false;
   int tries = 0;
-  const maxPings = 25;
-  while (!online && tries < maxPings) {
+  const maxChecks = 25;
+  const checkInterval = Duration(seconds: 5);
+  while (!online && tries < maxChecks) {
     tries++;
+    final checkWatch = Stopwatch()..start();
 
     // BuildContext has to be used async here to get the current tries in the message
     // ignore: use_build_context_synchronously
     if (!context.mounted) return;
     yield Message(
-        text: AppLocalizations.of(context)!.homeWolCardPing(tries),
-        type: MsgType.ping);
+        text: AppLocalizations.of(context)!.homeWolCardStatusCheck(tries),
+        type: MsgType.status);
 
-    final ping = Ping(ip, count: 1, timeout: 5);
-
-    // Wait for the current ping to complete
-    await for (final response in ping.stream) {
-      if (response.response != null && response.error == null) {
-        online = true;
-      }
+    online = await isDeviceReachable(ip);
+    if (!online && tries < maxChecks && checkWatch.elapsed < checkInterval) {
+      await Future.delayed(checkInterval - checkWatch.elapsed);
     }
   }
   if (online) {
-    yield Message(text: homeWolCardPingSuccess, type: MsgType.online);
+    yield Message(text: homeWolCardStatusSuccess, type: MsgType.online);
   } else {
-    yield Message(text: homeWolCardPingFail, type: MsgType.error);
+    yield Message(text: homeWolCardStatusFail, type: MsgType.error);
   }
 }
 
@@ -269,28 +272,15 @@ Stream<List<Message>> sendWolAndGetMessages(
   List<Message> messages = [];
   await for (Message message
       in sendWolPackage(context: context, device: device)) {
-    // if last message is ping, replace it with the new one
+    // Replace the previous status attempt with the latest one.
     if (messages.isNotEmpty &&
-        messages.last.type == MsgType.ping &&
-        message.type == MsgType.ping) {
+        messages.last.type == MsgType.status &&
+        message.type == MsgType.status) {
       messages.removeLast();
     }
     messages.add(message);
     yield messages;
   }
-}
-
-/// ping a list of devices and return their status
-Future<bool> pingDevice({required String ipAddress}) async {
-  final ping = Ping(ipAddress, count: 1, timeout: 3);
-
-  // Wait for the current ping to complete
-  await for (final response in ping.stream) {
-    if (response.response != null && response.error == null) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /// Playground: Test different Discover methods
