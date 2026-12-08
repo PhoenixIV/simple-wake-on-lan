@@ -15,6 +15,7 @@ import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 const _scanConcurrency = 12;
 
 /// Scans the /24 subnet in a background isolate to keep the UI responsive.
+/// MAC discovery findings: ../../docs/mac-discovery.md.
 Stream<NetworkDevice> findDevicesInNetwork(
   String networkPrefix,
   void Function(double) progressCallback,

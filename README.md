@@ -47,6 +47,7 @@ over a network while it is sleeping. This project aims to make the process of wa
 - Simple interface to send Wake On Lan packets
 - Export and import user data as a `json` file (see below)
 
+[MAC address discovery investigation](docs/mac-discovery.md)
 
 The app stores the added devices in a `json` file which can be exported and imported within the app UI. An example of the file structure is shown below:
 ```json
