@@ -17,9 +17,8 @@ class AppConstants {
   static const add = Icon(Icons.add);
   static const sort = Icon(Icons.sort);
 
-  // Home Ping Timeouts and Intervals for scanning
-  static const homePingTimeout = 1;
-  static const homePingInterval = 12;
+  // Home status refresh interval.
+  static const homeStatusInterval = 12;
 
   // Wake Up Dialog Elements
   static const errorMessageColor = Colors.red;

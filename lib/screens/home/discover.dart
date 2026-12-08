@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
@@ -6,6 +7,8 @@ import 'package:simple_wake_on_lan/constants.dart';
 import 'bottom_sheet_form.dart';
 import '../../services/data.dart';
 import '../../services/network.dart';
+import '../../services/device_names.dart';
+import '../../services/windows_names.dart';
 import '../../widgets/layout_elements.dart';
 import '../../widgets/universal_ui_components.dart';
 
@@ -25,73 +28,159 @@ class _DiscoverPageState extends State<DiscoverPage> {
   @override
   void initState() {
     super.initState();
-    initSubnet();
+    _subnetFuture = initSubnet();
     _deviceDiscovery();
   }
 
   String? _subnet;
+  late Future<String?> _subnetFuture;
 
-  Future<void> initSubnet() async {
-    String? subnet = await NetworkInfo()
-        .getWifiIP()
-        .then((value) => value?.substring(0, value.lastIndexOf('.')));
+  Future<String?> initSubnet() async {
+    final ip = await NetworkInfo().getWifiIP();
+    final address = ip == null ? null : InternetAddress.tryParse(ip);
+    final subnet = address?.type == InternetAddressType.IPv4
+        ? ip!.substring(0, ip.lastIndexOf('.'))
+        : null;
 
-    if (!mounted) return;
+    if (!mounted) return ip;
 
     setState(() {
       _subnet = subnet;
     });
+    return subnet == null ? null : ip;
   }
 
-  // variables for discovering network devices and showing the progress in the ui
-  StreamSubscription<NetworkDevice>? _subscription;
-  final List<NetworkDevice> _devices = [];
-  double _progress = 0.0;
+  final List<StreamSubscription<NetworkDevice>> _subscriptions = [];
+  final List<Completer<void>> _completions = [];
+  final Map<String, NetworkDevice> _devices = {};
+  final Set<String> _rpcCandidates = {};
+  bool _running = false;
+  bool _resolvingNames = false;
+  final ValueNotifier<double> _progress = ValueNotifier<double>(0.0);
 
-  // method to discover devices on the network
   Future<void> _deviceDiscovery() async {
     setState(() {
       _devices.clear();
-      _progress = 0.0;
+      _rpcCandidates.clear();
+      _running = true;
+      _resolvingNames = false;
     });
-
-    // wait until _subnet is initialized
-    while (_subnet == null) {
-      await Future.delayed(const Duration(milliseconds: 100));
+    _progress.value = 0.0;
+    String? ip;
+    try {
+      ip = await _subnetFuture;
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _running = false;
+      });
+      debugPrint('Could not obtain Wi-Fi address: $error');
+      return;
+    }
+    if (!mounted) return;
+    if (ip == null) {
+      setState(() {
+        _running = false;
+      });
+      return;
+    }
+    final subnet = ip.substring(0, ip.lastIndexOf('.'));
+    void progress(double value) {
+      if (mounted) _progress.value = value;
     }
 
-    final stream = findDevicesInNetwork(_subnet!, (progress) {
-      if (!mounted) {
-        // Exit the loop if the widget is no longer mounted.
-        return;
-      }
-      setState(() {
-        _progress = progress;
-      });
+    await _runMethod(
+        'sockets',
+        findDevicesBySockets(subnet, progress,
+            onPortResults: (address, results) {
+          if (results[135] == 'open' || results[135] == 'cancelled') {
+            _rpcCandidates.add(address);
+          }
+        }));
+    if (!mounted) return;
+    final hosts = _devices.keys
+        .map((address) => int.parse(address.split('.').last))
+        .toList();
+    if (hosts.isNotEmpty) {
+      setState(() => _resolvingNames = true);
+      await Future.wait([
+        _runMethod(
+            'NetBIOS', findDevicesByNetbios(ip, subnet, hostSuffixes: hosts)),
+        _runMethod(
+            'mDNS',
+            findDevicesByUnicastPtr(ip, subnet,
+                port: 5353, label: 'mDNS', hostSuffixes: hosts)),
+        _runMethod(
+            'LLMNR',
+            findDevicesByUnicastPtr(ip, subnet,
+                port: 5355, label: 'LLMNR', hostSuffixes: hosts)),
+        _runMethod('Windows RPC', _windowsNames()),
+      ]);
+    }
+    if (!mounted) return;
+    setState(() {
+      _running = false;
     });
+  }
 
-    _subscription = stream.listen((device) {
-      if (!mounted) {
-        // Exit the loop if the widget is no longer mounted.
-        _subscription = null;
-        return;
-      }
+  Future<void> _runMethod(String method, Stream<NetworkDevice> stream) async {
+    final completion = Completer<void>();
+    _completions.add(completion);
+    late final StreamSubscription<NetworkDevice> subscription;
+    subscription = stream.listen((device) {
+      if (!mounted) return;
       setState(() {
-        _devices.add(device);
-        //_devices.sort();
-        _devices.sort((NetworkDevice a, NetworkDevice b) => -a.compareTo(b));
+        final previous = _devices[device.ipAddress];
+        if (method == 'sockets' ||
+            (previous != null &&
+                previous.hostName.isEmpty &&
+                device.hostName.isNotEmpty)) {
+          _devices[device.ipAddress] = device;
+        }
       });
+    }, onError: (Object error, StackTrace stack) {
+      debugPrint('Discovery $method failed: $error');
+      if (!completion.isCompleted) completion.complete();
     }, onDone: () {
-      setState(() {
-        _subscription = null;
-      });
-    });
+      if (!completion.isCompleted) completion.complete();
+    }, cancelOnError: true);
+    _subscriptions.add(subscription);
+    await completion.future;
+    _subscriptions.remove(subscription);
+    _completions.remove(completion);
+  }
+
+  Stream<NetworkDevice> _windowsNames() async* {
+    final results = await Future.wait(_rpcCandidates.map((address) async {
+      try {
+        final name = await lookupWindowsRpcName(address);
+        return name == null
+            ? null
+            : NetworkDevice(ipAddress: address, hostName: name);
+      } on SocketException catch (error) {
+        debugPrint('Windows RPC $address: $error');
+      } on TimeoutException catch (error) {
+        debugPrint('Windows RPC $address: $error');
+      } on FormatException catch (error) {
+        debugPrint('Windows RPC $address: $error');
+      }
+      return null;
+    }));
+    for (final device in results.whereType<NetworkDevice>()) {
+      yield device;
+    }
   }
 
   @override
   void dispose() {
+    for (final subscription in _subscriptions) {
+      subscription.cancel();
+    }
+    for (final completion in _completions) {
+      if (!completion.isCompleted) completion.complete();
+    }
+    _progress.dispose();
     super.dispose();
-    _subscription?.cancel();
   }
 
   @override
@@ -117,20 +206,24 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   Widget buildListview() {
+    final devices = _devices.values.toList()..sort((a, b) => a.compareTo(b));
     return RefreshIndicator(
       // on refresh call network method and update the list
       onRefresh: () async {
         // on refresh should just be called when a scan of the network is done
-        if (_subscription == null) {
-          initSubnet();
+        if (!_running) {
+          _subnetFuture = initSubnet();
           _deviceDiscovery();
         }
       },
       child: Column(
         children: [
           Visibility(
-              visible: _subscription != null,
-              child: LinearProgressIndicator(value: _progress)),
+              visible: _running,
+              child: ValueListenableBuilder<double>(
+                  valueListenable: _progress,
+                  builder: (context, value, _) => LinearProgressIndicator(
+                      value: _resolvingNames ? null : value))),
           Expanded(
             child: ListView(
               padding: AppConstants.screenPaddingScrollView,
@@ -147,18 +240,18 @@ class _DiscoverPageState extends State<DiscoverPage> {
                     Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        if (_devices.isNotEmpty)
+                        if (devices.isNotEmpty)
                           ListView.builder(
                             physics: const NeverScrollableScrollPhysics(),
                             shrinkWrap: true,
-                            itemCount: _devices.length,
+                            itemCount: devices.length,
                             itemBuilder: (context, index) {
                               String? title, subtitle;
-                              if (_devices[index].hostName != "") {
-                                title = _devices[index].hostName;
-                                subtitle = _devices[index].ipAddress;
+                              if (devices[index].hostName != "") {
+                                title = devices[index].hostName;
+                                subtitle = devices[index].ipAddress;
                               } else {
-                                title = _devices[index].ipAddress;
+                                title = devices[index].ipAddress;
                               }
                               return DeviceCard(
                                 title: title,
@@ -168,8 +261,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
                                     formPage: NetworkDeviceFormPage(
                                         title: AppLocalizations.of(context)!
                                             .discoverAddDeviceAlertTitle,
-                                        device: _devices[index]
-                                            .copyWith(wolPort: 9),
+                                        device:
+                                            devices[index].copyWith(wolPort: 9),
                                         devices: widget.devices,
                                         onSubmitDeviceCallback:
                                             widget.updateDevicesList)),

@@ -82,9 +82,9 @@
       }
     }
   },
-  "homeWolCardPingInfo": "Trying to ping device until it is online...",
-  "homeWolCardPing": "Sending ping #{count}",
-  "@homeWolCardPing": {
+  "homeWolCardStatusInfo": "Checking whether the device responds...",
+  "homeWolCardStatusCheck": "Checking connection #{count}",
+  "@homeWolCardStatusCheck": {
     "placeholders": {
       "count": {
         "type": "int",
@@ -92,8 +92,8 @@
       }
     }
   },
-  "homeWolCardPingSuccess": "Device is online",
-  "homeWolCardPingFail": "Device is still offline",
+  "homeWolCardStatusSuccess": "Device responded",
+  "homeWolCardStatusFail": "Could not confirm the device is online",
   "@DISCOVER": {},
   "discoverTitle": "Discover Devices",
   "discoverCardTitle": "Network Scan",

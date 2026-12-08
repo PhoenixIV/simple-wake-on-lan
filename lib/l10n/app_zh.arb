@@ -82,9 +82,9 @@
       }
     }
   },
-  "homeWolCardPingInfo": "正在尝试 ping 设备直到其上线...",
-  "homeWolCardPing": "发送第 {count} 次 ping",
-  "@homeWolCardPing": {
+  "homeWolCardStatusInfo": "正在检查设备是否响应...",
+  "homeWolCardStatusCheck": "第 {count} 次检查连接",
+  "@homeWolCardStatusCheck": {
     "placeholders": {
       "count": {
         "type": "int",
@@ -92,8 +92,8 @@
       }
     }
   },
-  "homeWolCardPingSuccess": "设备已上线",
-  "homeWolCardPingFail": "设备仍处于离线状态",
+  "homeWolCardStatusSuccess": "设备已响应",
+  "homeWolCardStatusFail": "无法确认设备是否在线",
   "@DISCOVER": {},
   "discoverTitle": "发现设备",
   "discoverCardTitle": "网络扫描",
