@@ -234,7 +234,7 @@ private final class IPv4ProbeChannel {
       return
     }
     var boundIndex = interfaceIndex
-    guard setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &boundIndex,
+    guard setsockopt(fd, Int32(IPPROTO_IP), Int32(IP_BOUND_IF), &boundIndex,
                      socklen_t(MemoryLayout<UInt32>.size)) == 0 else {
       let error = errno
       close(fd)
