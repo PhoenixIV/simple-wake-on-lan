@@ -93,9 +93,9 @@
 - Whether Tailscale integration, native widgets or remote shutdown belong in
   this simple app. They introduce platform, service or credential-management
   obligations beyond the basic wake workflow.
-- Whether discovery should scan beyond /24 and how best to restore safe iOS
-  ICMP discovery (see the subsequent discovery-performance decision below).
-  Directed broadcasts address the reported
+- Whether discovery should scan beyond /24, and whether native iOS ICMP
+  performs reliably across real devices and networks. Directed broadcasts
+  address the reported
   [/23 wake failure](https://github.com/herzhenr/simple-wake-on-lan/issues/9),
   but still need real-network tests.
 - Whether to modernize Flutter and all dependencies together. The lcdss fork

@@ -21,6 +21,12 @@ import CoreFoundation
 
 // All probe state and Flutter callbacks are confined to the main queue.
 private final class IPv4ProbeChannel {
+  private enum WiFiDecision {
+    case allowed(UInt32)
+    case excluded
+    case failure(FlutterError)
+  }
+
   private final class Probe {
     let result: FlutterResult
     let socket: Int32
@@ -112,11 +118,6 @@ private final class IPv4ProbeChannel {
       return
     }
     let hostAddress = UInt32(bigEndian: destination.s_addr)
-    guard hostAddress >> 24 != 0, hostAddress >> 28 != 0xE,
-          hostAddress >> 28 != 0xF else {
-      result(FlutterError(code: "invalid_arguments", message: "address must be a unicast IPv4 address", details: nil))
-      return
-    }
     guard probes[id] == nil, !recentlyFinished.contains(id) else {
       result(FlutterError(code: "duplicate_request", message: "id has already been used", details: nil))
       return
@@ -130,19 +131,96 @@ private final class IPv4ProbeChannel {
       result(FlutterError(code: "capacity", message: "Too many active ICMP probes", details: nil))
       return
     }
-    start(id: id, destination: destination, result: result)
+    switch wifiDecision(destination: hostAddress) {
+    case .allowed(let interfaceIndex):
+      start(id: id, destination: destination, interfaceIndex: interfaceIndex, result: result)
+    case .excluded:
+      recordFinished(id)
+      result(false)
+    case .failure(let error):
+      recordFinished(id)
+      result(error)
+    }
   }
 
-  private func start(id: Int64, destination: in_addr, result: @escaping FlutterResult) {
+  private func wifiDecision(destination: UInt32) -> WiFiDecision {
+    var interfaces: UnsafeMutablePointer<ifaddrs>?
+    guard getifaddrs(&interfaces) == 0 else {
+      return .failure(systemError("getifaddrs", errno))
+    }
+    defer { if let interfaces = interfaces { freeifaddrs(interfaces) } }
+
+    var found = false
+    var local = false
+    var reserved = false
+    var current = interfaces
+    while let item = current {
+      let interface = item.pointee
+      current = interface.ifa_next
+      guard let name = interface.ifa_name, String(cString: name) == "en0",
+            let address = interface.ifa_addr,
+            address.pointee.sa_family == sa_family_t(AF_INET),
+            interface.ifa_flags & UInt32(IFF_UP) != 0,
+            interface.ifa_flags & UInt32(IFF_RUNNING) != 0 else { continue }
+      guard address.pointee.sa_len >= 8, let mask = interface.ifa_netmask,
+            mask.pointee.sa_len >= 4,
+            mask.pointee.sa_family == 0 || mask.pointee.sa_family == sa_family_t(AF_INET) else {
+        return .failure(networkUnavailable())
+      }
+
+      // BSD netmasks can be shorter than sockaddr_in; omitted trailing bytes are zero.
+      func ipv4Bytes(_ pointer: UnsafeMutablePointer<sockaddr>, length: Int) -> UInt32 {
+        let raw = UnsafeRawPointer(pointer)
+        var value: UInt32 = 0
+        for offset in 4..<8 {
+          value = (value << 8) | (offset < length ? UInt32(raw.load(fromByteOffset: offset, as: UInt8.self)) : 0)
+        }
+        return value
+      }
+      let localAddress = ipv4Bytes(address, length: Int(address.pointee.sa_len))
+      let netmask = ipv4Bytes(mask, length: Int(mask.pointee.sa_len))
+      let hostMask = ~netmask
+      guard netmask != 0, hostMask & (hostMask &+ 1) == 0 else {
+        return .failure(networkUnavailable())
+      }
+      found = true
+      let network = localAddress & netmask
+      if destination & netmask == network {
+        local = true
+        // /31 has two point-to-point hosts; /32 has one host and no broadcast.
+        if hostMask >= 3 && (destination == network || destination == (network | hostMask)) {
+          reserved = true
+        }
+      }
+    }
+    guard found else { return .failure(networkUnavailable()) }
+    let index = if_nametoindex("en0")
+    guard index != 0 else { return .failure(networkUnavailable()) }
+    guard local && !reserved, destination >> 24 != 0, destination >> 28 < 0xE else {
+      return .excluded
+    }
+    return .allowed(index)
+  }
+
+  private func networkUnavailable() -> FlutterError {
+    return FlutterError(code: "network_unavailable",
+                        message: "An active Wi-Fi IPv4 interface and valid netmask are required", details: nil)
+  }
+
+  private func start(id: Int64, destination: in_addr, interfaceIndex: UInt32,
+                     result: @escaping FlutterResult) {
     let fd = socket(AF_INET, SOCK_DGRAM, Int32(IPPROTO_ICMP))
     guard fd >= 0 else {
-      result(systemError("socket", errno))
+      let error = errno
+      recordFinished(id)
+      result(systemError("socket", error))
       return
     }
     let flags = fcntl(fd, F_GETFL, 0)
     guard flags >= 0, fcntl(fd, F_SETFL, flags | O_NONBLOCK) >= 0 else {
       let error = errno
       close(fd)
+      recordFinished(id)
       result(systemError("fcntl", error))
       return
     }
@@ -151,7 +229,17 @@ private final class IPv4ProbeChannel {
                      socklen_t(MemoryLayout<Int32>.size)) == 0 else {
       let error = errno
       close(fd)
+      recordFinished(id)
       result(systemError("setsockopt", error))
+      return
+    }
+    var boundIndex = interfaceIndex
+    guard setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &boundIndex,
+                     socklen_t(MemoryLayout<UInt32>.size)) == 0 else {
+      let error = errno
+      close(fd)
+      recordFinished(id)
+      result(systemError("setsockopt IP_BOUND_IF", error))
       return
     }
 
@@ -177,7 +265,8 @@ private final class IPv4ProbeChannel {
     guard sent == packet.count else {
       let error = sent < 0 ? errno : EIO
       close(fd)
-      result(systemError("sendto", error))
+      recordFinished(id)
+      result(probeFailure("sendto", error))
       return
     }
 
@@ -211,7 +300,7 @@ private final class IPv4ProbeChannel {
         let error = errno
         if error == EAGAIN || error == EWOULDBLOCK { return }
         if error == EINTR { continue }
-        finish(id, value: systemError("recvfrom", error))
+        finish(id, value: probeFailure("recvfrom", error))
         return
       }
       guard sourceLength >= socklen_t(MemoryLayout<sockaddr_in>.size),
@@ -273,5 +362,10 @@ private final class IPv4ProbeChannel {
   private func systemError(_ operation: String, _ error: Int32) -> FlutterError {
     return FlutterError(code: "io_error", message: "\(operation) failed: \(String(cString: strerror(error)))",
                         details: ["operation": operation, "errno": Int(error)])
+  }
+
+  private func probeFailure(_ operation: String, _ error: Int32) -> Any {
+    if error == ENETUNREACH || error == EHOSTUNREACH { return false }
+    return systemError(operation, error)
   }
 }
