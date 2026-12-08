@@ -50,13 +50,14 @@ abstract class ModularBottomFormPage extends StatefulWidget {
     final wolPort =
         controllerPort.text.isEmpty ? null : int.parse(controllerPort.text);
     final deviceType = controllerIcon.text.isEmpty ? null : controllerIcon.text;
+    final macAddress = normalizeMacAddress(controllerMac.text);
     if (device is StorageDevice) {
       final storageDevice = device as StorageDevice;
       return StorageDevice(
           id: storageDevice.id,
           hostName: controllerName.text,
           ipAddress: controllerIp.text,
-          macAddress: controllerMac.text,
+          macAddress: macAddress,
           modified: DateTime.now(),
           wolPort: wolPort,
           isOnline: storageDevice.isOnline,
@@ -65,7 +66,7 @@ abstract class ModularBottomFormPage extends StatefulWidget {
       return NetworkDevice(
         hostName: controllerName.text,
         ipAddress: controllerIp.text,
-        macAddress: controllerMac.text,
+        macAddress: macAddress,
         wolPort: wolPort,
         deviceType: deviceType,
       );
@@ -81,7 +82,7 @@ abstract class ModularBottomFormPage extends StatefulWidget {
 
   /// dataOperationOnDelete() is triggered when the delete button is pressed and delete a device from the json file and returns the updated [StorageDevice] list
   Future<List<StorageDevice>> dataOperationOnDelete() async {
-    StorageDevice device = getDevice as StorageDevice;
+    StorageDevice device = this.device as StorageDevice;
     List<StorageDevice> devices =
         await deviceStorage.deleteDevice(device.id, this.devices);
     return devices;
@@ -94,6 +95,8 @@ abstract class ModularBottomFormPage extends StatefulWidget {
 }
 
 class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
+  bool _isSaving = false;
+
   // set label of chipsWolPorts to the translated string
   late List<CustomChoiceChip<int>> chipsWolPorts =
       AppConstants().getChipsWolPorts(context: context);
@@ -212,16 +215,9 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
       child: Transform.translate(
         offset: const Offset(0, 0),
         child: ActionButton(
-            onPressed: () => {
-                  validateFormFields(onSubmitDeviceCallback: () async {
-                    Navigator.popUntil(context, (route) => route.isFirst);
-                    (List<StorageDevice>, StorageDevice) updatedDevices =
-                        await widget.dataOperationOnSave();
-                    // sent device to callback function in order to update the UI
-                    widget.onSubmitDeviceCallback(
-                        updatedDevices.$1, updatedDevices.$2.id);
-                  })
-                },
+            onPressed: _isSaving
+                ? null
+                : () => validateFormFields(onSubmitDeviceCallback: _saveDevice),
             text: AppLocalizations.of(context)!.formApplyButtonText,
             icon: const Icon(AppConstants.formIcon)),
       ),
@@ -278,13 +274,77 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
             },
             rightText: AppLocalizations.of(context)!.saveWithError,
             rightColor: Theme.of(context).colorScheme.error,
-            rightOnPressed: onSubmitDeviceCallback,
+            rightOnPressed: () {
+              Navigator.of(context).pop();
+              onSubmitDeviceCallback?.call();
+            },
           );
         },
       );
     } else if (onSubmitDeviceCallback != null) {
       onSubmitDeviceCallback();
     }
+  }
+
+  Future<void> _saveDevice() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    final onSubmitDeviceCallback = widget.onSubmitDeviceCallback;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final errorMessage =
+        AppLocalizations.of(context)!.settingsDataWriteErrorText;
+    late (List<StorageDevice>, StorageDevice) updatedDevices;
+    try {
+      updatedDevices = await widget.dataOperationOnSave();
+    } catch (_) {
+      _showWriteError(messenger, errorMessage);
+      return;
+    }
+    onSubmitDeviceCallback(updatedDevices.$1, updatedDevices.$2.id);
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.popUntil(context, (route) => route.isFirst);
+    }
+  }
+
+  Future<void> _deleteDevice() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    final onSubmitDeviceCallback = widget.onSubmitDeviceCallback;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final errorMessage =
+        AppLocalizations.of(context)!.settingsDataWriteErrorText;
+    late List<StorageDevice> devices;
+    try {
+      devices = await widget.dataOperationOnDelete();
+    } catch (_) {
+      _showWriteError(messenger, errorMessage);
+      return;
+    }
+    onSubmitDeviceCallback(devices, null);
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.popUntil(context, (route) => route.isFirst);
+    }
+  }
+
+  void _showWriteError(ScaffoldMessengerState? messenger, String message) {
+    if (!mounted) {
+      if (messenger?.mounted == true) {
+        messenger!.showSnackBar(SnackBar(content: Text(message)));
+      }
+      return;
+    }
+    setState(() => _isSaving = false);
+    showDialog(
+      context: context,
+      builder: (context) => customDualChoiceAlertdialog(
+        title: AppLocalizations.of(context)!.settingsDataOperationErrorTitle,
+        icon: AppConstants.warningIcon,
+        iconColor: Theme.of(context).colorScheme.error,
+        child: Text(message),
+        rightText: AppLocalizations.of(context)!.ok,
+        rightOnPressed: () => Navigator.pop(context),
+      ),
+    );
   }
 
   /// Pill shaped container which tries to indicate that the bottom sheet can be dragged
@@ -497,9 +557,7 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.0)),
         ),
-        onPressed: () {
-          showDeleteDialog();
-        },
+        onPressed: _isSaving ? null : showDeleteDialog,
         child: Text(AppLocalizations.of(context)!.formDeleteAlertTitle,
             style: const TextStyle(color: Colors.white)),
       ),
@@ -530,11 +588,9 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
           },
           rightText: AppLocalizations.of(context)!.formDeleteAlertDelete,
           rightColor: Theme.of(context).colorScheme.error,
-          rightOnPressed: () async {
-            Navigator.popUntil(context, (route) => route.isFirst);
-            List<StorageDevice> devices = await widget.dataOperationOnDelete();
-            // sent device to callback function in order to update the UI
-            widget.onSubmitDeviceCallback(devices, null);
+          rightOnPressed: () {
+            Navigator.of(context).pop();
+            _deleteDevice();
           },
         );
       },

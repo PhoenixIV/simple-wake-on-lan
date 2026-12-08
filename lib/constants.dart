@@ -37,7 +37,7 @@ class AppConstants {
   static const ipSubStringValidationRegex =
       r'^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9]{1,2})\.){0,3}(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9]{1,2}))?$';
   static const macValidationRegex =
-      r'^(?:[0-9A-Fa-f]{2}([-:]))(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}$';
+      r'^(?:[0-9A-Fa-f]{12}|[0-9A-Fa-f]{2}([-:])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{4}(?:\.[0-9A-Fa-f]{4}){2})$';
   static const macSubStringValidationRegex =
       r'^(?:[0-9A-Fa-f]{2}(?:([-:])|$)){0,5}[0-9A-Fa-f]{0,2}$';
   static const portValidationRegex =

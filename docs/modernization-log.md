@@ -42,13 +42,24 @@
   depend on wider refactoring and need adaptation and tests rather than a
   blind cherry-pick.
 
-## Unresolved safety work
+## 2026-12-08: safety and wake improvements
 
-- Importing a backup currently starts deletion and
-  saving concurrently. A failed or delayed write can lose the existing data.
-  Storage also writes directly to the only device file and treats some read
-  errors as an empty list. Fix and test atomic replacement and visible errors
-  before recommending imports or treating this branch as release-ready.
+- Adapted the intent of lcdss's
+  [import/export fixes](https://github.com/lcdss/swol/commit/f269edebec03b4eaa8a2010f35821de0be5d95c7):
+  writes now use a flushed temporary file and atomic replacement, imports do
+  not race a deletion, an empty export is valid JSON, and read/write errors
+  are surfaced instead of silently appearing as an empty device list.
+- Fixed a separate data-loss bug present in both forks: editing or deleting a
+  filtered device now preserves hidden devices. Forms wait for persistence
+  before closing and show write failures.
+- Adapted lcdss's wake-dialog lifecycle fix so a UI rebuild does not restart
+  the wake operation. Send failures no longer proceed as if sending succeeded.
+- Added MAC entry normalization for colon, hyphen, dotted and compact formats,
+  based on lcdss's
+  [formatter improvements](https://github.com/lcdss/swol/commit/aff865f221b8448c9716674a2264d69400ebe311).
+  Existing imported devices in those formats are normalized when waking too.
+- Added focused storage, form, MAC, wake-dialog and filtered-list tests; the
+  previously commented-out test placeholders could not run and were removed.
 
 ## Decisions needing another opinion
 
@@ -65,10 +76,7 @@
 
 ## Validation constraints
 
-The checkout's CI pins Flutter 3.10.5, but Flutter is not installed in this
-environment. Installing and running an external SDK was not authorized, so no
-Flutter build or test results are claimed here.
-
-Before continuing, run `flutter pub get`, `flutter gen-l10n`, `flutter analyze`
-and `flutter test` with the project-pinned SDK, and exercise discovery, wake,
-import/export and both locales on Android and iOS devices.
+The project-pinned Flutter 3.10.5 is available and the automated tests run
+locally. Physical Android and iOS testing is still needed for discovery, wake,
+import/export and both locales; a simulator or unit test cannot establish
+real-network behavior.

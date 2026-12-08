@@ -6,6 +6,7 @@ import 'package:simple_wake_on_lan/constants.dart';
 import 'dart:io';
 import 'package:wake_on_lan/wake_on_lan.dart';
 import 'data.dart';
+import 'form_input_formatters.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 
 Stream<NetworkDevice> findDevicesInNetwork(
@@ -68,6 +69,7 @@ Stream<Message> sendWolPackage(
   // Validate correct formatting of ip and mac addresses
   final ip = device.ipAddress;
   final mac = device.macAddress;
+  final normalizedMac = normalizeMacAddress(mac);
   final int? port = device.wolPort;
   bool invalid = false;
 
@@ -78,7 +80,7 @@ Stream<Message> sendWolPackage(
     invalid = true;
   }
 
-  if (!MACAddress.validate(mac)) {
+  if (!MACAddress.validate(normalizedMac)) {
     yield Message(
         text: AppLocalizations.of(context)!.homeWolCardMac(mac),
         type: MsgType.error);
@@ -106,7 +108,7 @@ Stream<Message> sendWolPackage(
   yield Message(text: AppLocalizations.of(context)!.homeWolCardSendWol);
 
   IPv4Address ipv4Address = IPv4Address(ip);
-  MACAddress macAddress = MACAddress(mac);
+  MACAddress macAddress = MACAddress(normalizedMac);
 
   // sometimes only a broadcast works to wake a device so a broadcast is sent additionally
 
@@ -117,6 +119,8 @@ Stream<Message> sendWolPackage(
   // get localisation string beforehand to avoid using BuildContexts across async gaps
   String homeWolCardSendWolSuccess =
       AppLocalizations.of(context)!.homeWolCardSendWolSuccess(ip);
+  String homeWolCardSendWolFail =
+      AppLocalizations.of(context)!.homeWolCardSendWolFail(ip);
   String homeWolCardPingInfo =
       AppLocalizations.of(context)!.homeWolCardPingInfo;
   String homeWolCardPingSuccess =
@@ -132,9 +136,8 @@ Stream<Message> sendWolPackage(
     await wolBroadcast.wake(repeat: 3);
     yield Message(text: homeWolCardSendWolSuccess, type: MsgType.check);
   } catch (e) {
-    yield Message(
-        text: AppLocalizations.of(context)!.homeWolCardSendWolFail(ip),
-        type: MsgType.error);
+    yield Message(text: homeWolCardSendWolFail, type: MsgType.error);
+    return;
   }
 
   // ping device until it is online

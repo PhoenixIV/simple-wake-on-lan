@@ -7,23 +7,27 @@ import 'data.dart';
 class DeviceStorage {
   static const _fileName = 'devices.json';
 
+  static List<StorageDevice> parseDevices(String contents) {
+    try {
+      final jsonData = json.decode(contents) as List<dynamic>;
+      return jsonData.map((item) => StorageDevice.fromJson(item)).toList();
+    } on TypeError {
+      throw const FormatException('Invalid device data');
+    }
+  }
+
   Future<String> getFilePath() async {
     final appDocumentsDirectory = await getApplicationDocumentsDirectory();
     return '${appDocumentsDirectory.path}/$_fileName';
   }
 
   Future<List<StorageDevice>> loadDevices() async {
+    final filePath = await getFilePath();
     try {
-      final filePath = await getFilePath();
-      final file = File(filePath);
-      final fileContents = await file.readAsString();
-      final jsonData = json.decode(fileContents) as List<dynamic>;
-      return jsonData.map((item) => StorageDevice.fromJson(item)).toList();
-    } on FileSystemException {
-      return [];
-    } on FormatException {
-      // TODO: show error in ui
-      return [];
+      return parseDevices(await File(filePath).readAsString());
+    } on FileSystemException catch (error) {
+      if (error.osError?.errorCode == 2) return [];
+      rethrow;
     }
   }
 
@@ -33,8 +37,17 @@ class DeviceStorage {
     final filePath = await getFilePath();
     final jsonData = devices.map((item) => item.toJson()).toList();
     final jsonString = json.encode(jsonData);
-    final file = File(filePath);
-    await file.writeAsString(jsonString);
+    final tempFile = File('$filePath.${const Uuid().v4()}.tmp');
+    try {
+      await tempFile.writeAsString(jsonString, flush: true);
+      await tempFile.rename(filePath);
+    } finally {
+      try {
+        await tempFile.delete();
+      } on FileSystemException {
+        // The rename normally removes the temporary file.
+      }
+    }
   }
 
   /// Adds a new device to the list of devices
@@ -79,8 +92,8 @@ class DeviceStorage {
       final filePath = await getFilePath();
       final file = File(filePath);
       await file.delete();
-    } on FileSystemException {
-      // ignore
+    } on FileSystemException catch (error) {
+      if (error.osError?.errorCode != 2) rethrow;
     }
   }
 }

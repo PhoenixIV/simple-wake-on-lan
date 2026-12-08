@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'package:simple_wake_on_lan/screens/home/discover.dart';
 import '../../widgets/layout_elements.dart';
@@ -43,6 +42,7 @@ class _HomePageState extends State<HomePage> {
   List<StorageDevice> _devicesRaw = [];
   List<StorageDevice> _devices = [];
   bool _isLoading = false;
+  bool _loadError = false;
 
   late List<bool> deviceTypesValues = widget.deviceTypesValues;
 
@@ -53,11 +53,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _loadDevices().then((value) => {
-          filterDevicesByType(),
-          sortDevices(),
-          _pingDevices(),
-        });
+    _initializeDevices();
   }
 
   @override
@@ -66,23 +62,36 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
-  /// loads a list of devices from the device storage
-  Future<void> _loadDevices() async {
+  Future<void> _initializeDevices() async {
+    if (_isLoading) return;
     setState(() {
       _isLoading = true;
+      _loadError = false;
     });
 
     try {
       final devices = await _deviceStorage.loadDevices();
+      if (!mounted) return;
       setState(() {
         _devicesRaw = devices;
       });
-    } on PlatformException catch (e) {
-      debugPrint('Failed to load devices: $e');
+      filterDevicesByType();
+      sortDevices();
+      _pingDevicesTimer?.cancel();
+      _pingDevices();
+    } on Exception catch (error) {
+      debugPrint('Failed to load devices (${error.runtimeType}).');
+      if (mounted) {
+        setState(() {
+          _loadError = true;
+        });
+      }
     } finally {
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -201,25 +210,40 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
       ),
-      floatingActionButton: ActionButton(
-          onPressed: () async {
-            final newDevice = await Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => DiscoverPage(
-                        updateDevicesList: updateDevicesList,
-                        devices: _devices,
-                      )),
-            );
-            if (newDevice != null) {
-              setState(() {
-                _devicesRaw.add(newDevice);
-              });
-            }
-          },
-          text: AppLocalizations.of(context)!.homeAddDeviceButton,
-          icon: AppConstants.add),
-      body: buildListview(),
+      floatingActionButton: _isLoading || _loadError
+          ? null
+          : ActionButton(
+              onPressed: () async {
+                final newDevice = await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (context) => DiscoverPage(
+                            updateDevicesList: updateDevicesList,
+                            devices: _devicesRaw,
+                          )),
+                );
+                if (newDevice != null) {
+                  setState(() {
+                    _devicesRaw.add(newDevice);
+                  });
+                }
+              },
+              text: AppLocalizations.of(context)!.homeAddDeviceButton,
+              icon: AppConstants.add),
+      body: _loadError
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(AppLocalizations.of(context)!.settingsDataReadErrorText),
+                  TextButton(
+                    onPressed: _initializeDevices,
+                    child: Text(AppLocalizations.of(context)!.retry),
+                  ),
+                ],
+              ),
+            )
+          : buildListview(),
     );
   }
 
@@ -228,6 +252,7 @@ class _HomePageState extends State<HomePage> {
   /// [deviceId] is the changed device id. This devices gets pinged additionally to the background timer to get the current status.
   /// If it is set to null, no device gets pinged (e.g. if device gets deleted, this devices doesn't need to get pinged)
   updateDevicesList(List<StorageDevice> devices, String? deviceId) {
+    if (!mounted) return;
     setState(() {
       _devicesRaw = devices;
       filterDevicesByType();
@@ -461,7 +486,7 @@ class _HomePageState extends State<HomePage> {
                       title: AppLocalizations.of(context)!
                           .homeEditDeviceAlertTitle,
                       device: device,
-                      devices: _devices,
+                      devices: _devicesRaw,
                       onSubmitDeviceCallback: updateDevicesList))
             });
   }
@@ -469,12 +494,14 @@ class _HomePageState extends State<HomePage> {
   /// shows the Alert Dialog for waking the device.
   /// [device] is the device to wake.
   Future<dynamic> showWakeUpDialog(StorageDevice device) {
+    Stream<List<Message>>? wakeStream;
     return showDialog(
         context: context,
         builder: (context) {
+          wakeStream ??= sendWolAndGetMessages(
+              context: context, device: device.toNetworkDevice());
           return StreamBuilder<List<Message>>(
-              stream: sendWolAndGetMessages(
-                  context: context, device: device.toNetworkDevice()),
+              stream: wakeStream,
               builder: (BuildContext context,
                   AsyncSnapshot<List<Message>> snapshot) {
                 // set color, text and icon of dialog box according to the arrived messages

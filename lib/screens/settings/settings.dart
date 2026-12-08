@@ -1,4 +1,3 @@
-import 'dart:convert';
 // import 'package:adaptive_theme/adaptive_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:simple_wake_on_lan/constants.dart';
@@ -70,7 +69,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     IconTextButton(
                       text: AppLocalizations.of(context)!.settingsExport,
                       icon: Icons.arrow_upward_outlined,
-                      onPressed: shareJsonFile,
+                      onPressed: exportJsonFile,
                     ),
                     IconTextButton(
                       text: AppLocalizations.of(context)!.settingsImport,
@@ -110,21 +109,65 @@ class _SettingsPageState extends State<SettingsPage> {
               leftOnPressed: () => Navigator.pop(context),
               rightText:
                   AppLocalizations.of(context)!.settingsResetDialogButton,
-              rightOnPressed: () => {
-                    Navigator.pop(context),
-                    deviceStorage.deleteAllDevices(),
-                  },
+              rightOnPressed: () async {
+                Navigator.pop(context);
+                try {
+                  await deviceStorage.deleteAllDevices();
+                } catch (_) {
+                  if (mounted) {
+                    showDataError(AppLocalizations.of(this.context)!
+                        .settingsDataWriteErrorText);
+                  }
+                }
+              },
               rightColor: Theme.of(context).colorScheme.error);
         });
   }
 
+  void showDataError(String message) {
+    if (!mounted) return;
+    showDialog(
+        context: context,
+        builder: (BuildContext context) {
+          return customDualChoiceAlertdialog(
+            title:
+                AppLocalizations.of(context)!.settingsDataOperationErrorTitle,
+            iconColor: Theme.of(context).colorScheme.error,
+            child: Text(message),
+            icon: AppConstants.warningIcon,
+            rightText: AppLocalizations.of(context)!.ok,
+            rightOnPressed: () => Navigator.pop(context),
+          );
+        });
+  }
+
+  Future<void> exportJsonFile() async {
+    try {
+      await shareJsonFile();
+    } catch (_) {
+      if (mounted) {
+        showDataError(
+            AppLocalizations.of(context)!.settingsDataExportErrorText);
+      }
+    }
+  }
+
   // get the file form the user and show an alert dialog
   Future<void> importJsonFile() async {
-    File? file = await getJsonFile();
-    List<StorageDevice> importedDevices = [];
+    File? file;
+    try {
+      file = await getJsonFile();
+    } catch (_) {
+      if (mounted) {
+        showDataError(AppLocalizations.of(context)!.settingsDataReadErrorText);
+      }
+      return;
+    }
+    late List<StorageDevice> importedDevices;
     if (file != null) {
       String fileExt = file.path.split('.').last;
-      if (fileExt != 'json' && context.mounted) {
+      if (fileExt != 'json') {
+        if (!mounted) return;
         showDialog(
             context: context,
             builder: (BuildContext context) {
@@ -143,10 +186,8 @@ class _SettingsPageState extends State<SettingsPage> {
       }
       try {
         final fileContents = await file.readAsString();
-        final jsonData = json.decode(fileContents) as List<dynamic>;
-        importedDevices =
-            jsonData.map((item) => StorageDevice.fromJson(item)).toList();
-      } on FileSystemException {
+        importedDevices = DeviceStorage.parseDevices(fileContents);
+      } on FormatException {
         if (context.mounted) {
           showDialog(
               context: context,
@@ -164,6 +205,12 @@ class _SettingsPageState extends State<SettingsPage> {
               });
         }
         return;
+      } catch (_) {
+        if (mounted) {
+          showDataError(
+              AppLocalizations.of(context)!.settingsDataReadErrorText);
+        }
+        return;
       }
       if (context.mounted) {
         showDialog(
@@ -179,10 +226,16 @@ class _SettingsPageState extends State<SettingsPage> {
                 leftOnPressed: () => Navigator.pop(context),
                 rightText: AppLocalizations.of(context)!
                     .settingsResetDialogConfirmButton,
-                rightOnPressed: () => {
-                  deviceStorage.deleteAllDevices(),
-                  deviceStorage.saveDevices(importedDevices),
-                  Navigator.pop(context),
+                rightOnPressed: () async {
+                  Navigator.pop(context);
+                  try {
+                    await deviceStorage.saveDevices(importedDevices);
+                  } catch (_) {
+                    if (mounted) {
+                      showDataError(AppLocalizations.of(this.context)!
+                          .settingsDataWriteErrorText);
+                    }
+                  }
                 },
               );
             });
