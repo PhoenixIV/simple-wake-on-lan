@@ -10,6 +10,14 @@ The experimental discovery build was tested on Android 17 on one network.
 It did not discover any MAC addresses. This does not establish that the same
 methods fail on every device or network.
 
+The test network contained five devices:
+
+- A Windows 11 computer
+- An Android 17 smartphone
+- A Debian 13 Linux server
+- A FRITZ! router
+- A smart hub
+
 | Method | What was tried | Limitations |
 | --- | --- | --- |
 | ARP cache | Read `/proc/net/arp` after scanning. | Access was denied. [Android 10 and newer restrict access to `/proc/net`](https://developer.android.com/about/versions/10/privacy/changes#proc-net-filesystem). |
