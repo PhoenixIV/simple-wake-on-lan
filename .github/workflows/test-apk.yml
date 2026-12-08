@@ -1,0 +1,59 @@
+name: Build Test APK
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: test-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  test-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Require integration branch
+        if: github.ref != 'refs/heads/integration'
+        run: |
+          echo "Select the integration branch to build a test APK."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: "17"
+          cache: 'gradle'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.10.5"
+          channel: 'stable'
+          cache: true
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Generate App Localizations
+        run: flutter gen-l10n
+      - name: Build Flutter (debug APK)
+        run: flutter build apk --debug --target-platform android-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-apk-${{ github.sha }}
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
+      # Publish as pre-release so tools like Obtainium can install/update it
+      - name: Publish test pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-debug.apk simple-wol-test-${GITHUB_RUN_NUMBER}.apk
+          gh release create "test-${GITHUB_RUN_NUMBER}" "simple-wol-test-${GITHUB_RUN_NUMBER}.apk" \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Test build #${GITHUB_RUN_NUMBER} (${BRANCH})" \
+            --notes "Debug build of branch \`${BRANCH}\` at ${GITHUB_SHA}"
+          # keep only the 5 newest test pre-releases
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("test-"))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' \
+            | xargs -r -n1 gh release delete --yes --cleanup-tag

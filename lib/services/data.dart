@@ -189,7 +189,7 @@ class NetworkDevice extends Device {
   }
 }
 
-enum MsgType { error, check, ping, online, other }
+enum MsgType { error, check, status, online, other }
 
 class Message {
   String text;
