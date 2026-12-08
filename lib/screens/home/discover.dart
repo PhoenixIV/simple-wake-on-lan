@@ -179,11 +179,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                 ),
                 Padding(
                   padding: const EdgeInsets.all(8),
-                  child: Text('TEST phase: $_phase\n'
-                      'ping: ${_pingMs ?? "..."} ms, ${_devices.length} devices\n'
-                      'sockets: ${_socketMs ?? "..."} ms, ${_socketDevices.length} devices\n'
-                      'only ping: ${_devices.map((d) => d.ipAddress).toSet().difference(_socketDevices.map((d) => d.ipAddress).toSet()).join(", ")}\n'
-                      'only sockets: ${_socketDevices.map((d) => d.ipAddress).toSet().difference(_devices.map((d) => d.ipAddress).toSet()).join(", ")}'),
+                  child: Text(_testReport()),
                 ),
                 TextTitle(
                   title:
@@ -232,6 +228,34 @@ class _DiscoverPageState extends State<DiscoverPage> {
         ],
       ),
     );
+  }
+
+  // TEST: per machine comparison of the ping and socket run
+  String _testReport() {
+    final ping = {for (final d in _devices) d.ipAddress: d.hostName};
+    final sock = {for (final d in _socketDevices) d.ipAddress: d.hostName};
+    final ips = {...ping.keys, ...sock.keys}.toList()
+      ..sort((a, b) => int.parse(a.split('.').last)
+          .compareTo(int.parse(b.split('.').last)));
+    final both = ips.where((ip) => ping.containsKey(ip) && sock.containsKey(ip));
+    final total = ips.length;
+    String pct(int n) => total == 0 ? '-' : '${n * 100 ~/ total}%';
+    final lines = StringBuffer()
+      ..writeln('TEST phase: $_phase (total unique machines: $total)')
+      ..writeln('ping:    ${_pingMs ?? "..."} ms, found ${ping.length} '
+          '(${pct(ping.length)})')
+      ..writeln('sockets: ${_socketMs ?? "..."} ms, found ${sock.length} '
+          '(${pct(sock.length)})')
+      ..writeln('found by both: ${both.length}')
+      ..writeln('')
+      ..writeln('IP | ping | sockets | host');
+    for (final ip in ips) {
+      final host = ping[ip] ?? sock[ip] ?? '';
+      lines.writeln('${ip.split('.').last} | '
+          '${ping.containsKey(ip) ? "YES" : "no"} | '
+          '${sock.containsKey(ip) ? "YES" : "no"} | $host');
+    }
+    return lines.toString();
   }
 
   Widget getSubnetInfo() {
