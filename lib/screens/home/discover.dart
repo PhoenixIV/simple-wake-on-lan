@@ -48,6 +48,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
   // variables for discovering network devices and showing the progress in the ui
   StreamSubscription<NetworkDevice>? _subscription;
   final List<NetworkDevice> _devices = [];
+  // TEST: benchmark results ping vs. sockets
+  final List<NetworkDevice> _socketDevices = [];
+  String _phase = '';
+  int? _pingMs;
+  int? _socketMs;
   // only the progress bar listens to this, so the page isn't rebuilt per ping
   final ValueNotifier<double> _progress = ValueNotifier<double>(0.0);
 
@@ -55,8 +60,13 @@ class _DiscoverPageState extends State<DiscoverPage> {
   Future<void> _deviceDiscovery() async {
     setState(() {
       _devices.clear();
+      _socketDevices.clear();
+      _pingMs = null;
+      _socketMs = null;
+      _phase = 'ping';
     });
     _progress.value = 0.0;
+    final pingWatch = Stopwatch()..start();
 
     final subnet = await _subnetFuture;
     if (!mounted || subnet == null) return;
@@ -80,6 +90,32 @@ class _DiscoverPageState extends State<DiscoverPage> {
     }, onDone: () {
       if (!mounted) return;
       setState(() {
+        _pingMs = pingWatch.elapsedMilliseconds;
+        _phase = 'socket';
+      });
+      _socketDiscovery(subnet);
+    });
+  }
+
+  // TEST: runs after the ping scan, same subnet
+  void _socketDiscovery(String subnet) {
+    _progress.value = 0.0;
+    final watch = Stopwatch()..start();
+    _subscription = findDevicesBySockets(subnet, (progress) {
+      if (!mounted) return;
+      _progress.value = progress;
+    }).listen((device) {
+      if (!mounted) return;
+      setState(() {
+        _socketDevices.add(device);
+        _socketDevices
+            .sort((NetworkDevice a, NetworkDevice b) => -a.compareTo(b));
+      });
+    }, onDone: () {
+      if (!mounted) return;
+      setState(() {
+        _socketMs = watch.elapsedMilliseconds;
+        _phase = 'done';
         _subscription = null;
       });
     });
@@ -141,6 +177,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
                     getSubnetInfo(),
                   ],
                 ),
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(_testReport()),
+                ),
                 TextTitle(
                   title:
                       AppLocalizations.of(context)!.discoverNetworkDevicesTitle,
@@ -188,6 +228,34 @@ class _DiscoverPageState extends State<DiscoverPage> {
         ],
       ),
     );
+  }
+
+  // TEST: per machine comparison of the ping and socket run
+  String _testReport() {
+    final ping = {for (final d in _devices) d.ipAddress: d.hostName};
+    final sock = {for (final d in _socketDevices) d.ipAddress: d.hostName};
+    final ips = {...ping.keys, ...sock.keys}.toList()
+      ..sort((a, b) => int.parse(a.split('.').last)
+          .compareTo(int.parse(b.split('.').last)));
+    final both = ips.where((ip) => ping.containsKey(ip) && sock.containsKey(ip));
+    final total = ips.length;
+    String pct(int n) => total == 0 ? '-' : '${n * 100 ~/ total}%';
+    final lines = StringBuffer()
+      ..writeln('TEST phase: $_phase (total unique machines: $total)')
+      ..writeln('ping:    ${_pingMs ?? "..."} ms, found ${ping.length} '
+          '(${pct(ping.length)})')
+      ..writeln('sockets: ${_socketMs ?? "..."} ms, found ${sock.length} '
+          '(${pct(sock.length)})')
+      ..writeln('found by both: ${both.length}')
+      ..writeln('')
+      ..writeln('IP | ping | sockets | host');
+    for (final ip in ips) {
+      final host = ping[ip] ?? sock[ip] ?? '';
+      lines.writeln('${ip.split('.').last} | '
+          '${ping.containsKey(ip) ? "YES" : "no"} | '
+          '${sock.containsKey(ip) ? "YES" : "no"} | $host');
+    }
+    return lines.toString();
   }
 
   Widget getSubnetInfo() {
