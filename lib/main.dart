@@ -11,6 +11,7 @@ import 'package:simple_wake_on_lan/screens/about/about.dart';
 import 'package:simple_wake_on_lan/screens/home/home.dart';
 import 'package:simple_wake_on_lan/screens/settings/settings.dart';
 import 'package:simple_wake_on_lan/services/theme_settings.dart';
+import 'package:simple_wake_on_lan/services/debug_settings.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 
@@ -46,7 +47,11 @@ class MyApp extends StatelessWidget {
       light: appLightTheme(useWallpaperColors),
       dark: appDarkTheme(useWallpaperColors),
       initial: savedThemeMode ?? AdaptiveThemeMode.system,
-      builder: (ThemeData light, ThemeData dark) => MaterialApp(
+      builder: (ThemeData light, ThemeData dark) =>
+          ValueListenableBuilder<Locale?>(
+        valueListenable: debugLocale,
+        builder: (context, locale, _) => MaterialApp(
+        locale: kDebugMode ? locale : null,
         onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
         localizationsDelegates: const [
           AppLocalizations.delegate,
@@ -59,6 +64,7 @@ class MyApp extends StatelessWidget {
         darkTheme: dark,
         home: MyHomePage(
           packageInfo: packageInfo,
+        ),
         ),
       ),
     );
