@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:network_info_plus/network_info_plus.dart';
@@ -13,6 +14,62 @@ import '../../services/windows_names.dart';
 import '../../widgets/layout_elements.dart';
 import '../../widgets/universal_ui_components.dart';
 
+typedef DiscoveryNameScan = Stream<NetworkDevice> Function(
+    String wifiIp, String subnet, Stream<int> hosts);
+
+class _NameLookupQueue {
+  _NameLookupQueue(this.concurrency, this.onError);
+
+  final int concurrency;
+  final void Function(Object, StackTrace) onError;
+  final Queue<Future<void> Function()> _waiting = Queue();
+  final Completer<void> _done = Completer<void>();
+  int _running = 0;
+  bool _closed = false;
+  bool _cancelled = false;
+
+  void add(Future<void> Function() task) {
+    if (_closed) return;
+    _waiting.add(task);
+    _drain();
+  }
+
+  Future<void> finish() {
+    _closed = true;
+    _drain();
+    return _done.future;
+  }
+
+  void cancel() {
+    _cancelled = true;
+    _closed = true;
+    _waiting.clear();
+    if (!_done.isCompleted) _done.complete();
+  }
+
+  void _drain() {
+    while (!_cancelled && _running < concurrency && _waiting.isNotEmpty) {
+      final task = _waiting.removeFirst();
+      _running++;
+      _run(task);
+    }
+    if (_closed && _running == 0 && _waiting.isEmpty && !_done.isCompleted) {
+      _done.complete();
+    }
+  }
+
+  Future<void> _run(Future<void> Function() task) async {
+    try {
+      await task();
+    } catch (error, stack) {
+      if (!_cancelled) onError(error, stack);
+    } finally {
+      _running--;
+      _drain();
+    }
+  }
+}
+
 class DiscoverPage extends StatefulWidget {
   final Function(List<StorageDevice>, String?) updateDevicesList;
   final List<StorageDevice> devices;
@@ -20,6 +77,12 @@ class DiscoverPage extends StatefulWidget {
   final Future<bool> Function()? thoroughDiscovery;
   final Stream<NetworkDevice> Function(String, void Function(double),
       void Function(String, Map<int, String>), bool)? scan;
+  @visibleForTesting
+  final List<DiscoveryNameScan>? nameScans;
+  @visibleForTesting
+  final Future<String> Function(String)? reverseLookup;
+  @visibleForTesting
+  final Future<String?> Function(String)? rpcLookup;
 
   const DiscoverPage(
       {Key? key,
@@ -27,7 +90,10 @@ class DiscoverPage extends StatefulWidget {
       required this.devices,
       this.wifiIp,
       this.thoroughDiscovery,
-      this.scan})
+      this.scan,
+      this.nameScans,
+      this.reverseLookup,
+      this.rpcLookup})
       : super(key: key);
 
   @override
@@ -57,6 +123,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   final List<StreamSubscription<NetworkDevice>> _subscriptions = [];
   final List<Completer<void>> _completions = [];
+  final List<StreamController<int>> _nameTargets = [];
+  final List<_NameLookupQueue> _nameQueues = [];
   final Map<String, NetworkDevice> _devices = {};
   final Set<String> _rpcCandidates = {};
   bool _running = false;
@@ -125,56 +193,137 @@ class _DiscoverPageState extends State<DiscoverPage> {
       }
     }
 
+    final scans = widget.nameScans ??
+        <DiscoveryNameScan>[
+          (ip, subnet, hosts) =>
+              findDevicesByNetbios(ip, subnet, hostSuffixStream: hosts),
+          (ip, subnet, hosts) => findDevicesByUnicastPtr(ip, subnet,
+              port: 5353, label: 'mDNS', hostSuffixStream: hosts),
+          (ip, subnet, hosts) => findDevicesByUnicastPtr(ip, subnet,
+              port: 5355, label: 'LLMNR', hostSuffixStream: hosts),
+        ];
+    final targets = List.generate(scans.length, (_) => StreamController<int>());
+    _nameTargets.addAll(targets);
+    final nameTasks = List.generate(
+        scans.length,
+        (i) => _runMethod('name lookup',
+            scans[i](ip!, subnet, targets[i].stream), generation));
+
+    void updateName(String address, String? name) {
+      if (!mounted ||
+          generation != _generation ||
+          name == null ||
+          name.isEmpty) {
+        return;
+      }
+      final previous = _devices[address];
+      if (previous != null && previous.hostName.isEmpty) {
+        setState(() {
+          _devices[address] = previous.copyWith(hostName: name);
+        });
+      }
+    }
+
+    void lookupError(Object error, StackTrace stack) {
+      debugPrint('Device name lookup failed: $error');
+      if (mounted && generation == _generation) {
+        setState(() => _scanFailed = true);
+      }
+    }
+
+    final reverseQueue = _NameLookupQueue(8, lookupError);
+    final rpcQueue = _NameLookupQueue(8, lookupError);
+    _nameQueues.addAll([reverseQueue, rpcQueue]);
+
+    void onDevice(NetworkDevice device) {
+      final address = device.ipAddress;
+      final suffix = int.tryParse(address.split('.').last);
+      if (suffix == null || suffix < 1 || suffix > 254) return;
+      for (final target in targets) {
+        target.add(suffix);
+      }
+      reverseQueue.add(() async {
+        if (!mounted ||
+            generation != _generation ||
+            _devices[address]?.hostName.isNotEmpty != false) return;
+        try {
+          final name = widget.reverseLookup != null
+              ? await widget.reverseLookup!(address)
+              : (await InternetAddress(address)
+                      .reverse()
+                      .timeout(const Duration(seconds: 2)))
+                  .host;
+          if (name != address) updateName(address, name);
+        } on SocketException catch (error) {
+          debugPrint('Reverse DNS failed: ${error.message}');
+        } on TimeoutException {
+          debugPrint('Reverse DNS timed out');
+        }
+      });
+      if (_rpcCandidates.contains(address)) {
+        rpcQueue.add(() async {
+          if (!mounted ||
+              generation != _generation ||
+              _devices[address]?.hostName.isNotEmpty != false) return;
+          try {
+            final name = await (widget.rpcLookup?.call(address) ??
+                lookupWindowsRpcName(address));
+            updateName(address, name);
+          } on SocketException catch (error) {
+            debugPrint('Windows RPC failed: ${error.message}');
+          } on TimeoutException {
+            debugPrint('Windows RPC timed out');
+          } on FormatException catch (error) {
+            debugPrint('Windows RPC failed: ${error.message}');
+          }
+        });
+      }
+    }
+
     await _runMethod(
         'discovery',
         widget.scan?.call(subnet, progress, onPorts, thorough) ??
             findDevices(subnet, progress,
                 onPortResults: onPorts, thorough: thorough),
-        generation);
+        generation,
+        onDevice: onDevice);
     if (!mounted || generation != _generation) return;
-    final hosts = _devices.keys
-        .map((address) => int.parse(address.split('.').last))
-        .toList();
-    if (hosts.isNotEmpty) {
-      setState(() => _resolvingNames = true);
-      await Future.wait([
-        _runMethod('NetBIOS',
-            findDevicesByNetbios(ip, subnet, hostSuffixes: hosts), generation),
-        _runMethod(
-            'mDNS',
-            findDevicesByUnicastPtr(ip, subnet,
-                port: 5353, label: 'mDNS', hostSuffixes: hosts),
-            generation),
-        _runMethod(
-            'LLMNR',
-            findDevicesByUnicastPtr(ip, subnet,
-                port: 5355, label: 'LLMNR', hostSuffixes: hosts),
-            generation),
-        _runMethod('Windows RPC', _windowsNames(), generation),
-      ]);
+    for (final target in targets) {
+      target.close();
     }
+    if (_devices.isNotEmpty) setState(() => _resolvingNames = true);
+    await Future.wait([...nameTasks, reverseQueue.finish(), rpcQueue.finish()]);
     if (!mounted || generation != _generation) return;
+    _nameTargets.removeWhere(targets.contains);
+    _nameQueues.remove(reverseQueue);
+    _nameQueues.remove(rpcQueue);
     setState(() {
       _running = false;
     });
   }
 
   Future<void> _runMethod(
-      String method, Stream<NetworkDevice> stream, int generation) async {
+      String method, Stream<NetworkDevice> stream, int generation,
+      {void Function(NetworkDevice)? onDevice}) async {
     final completion = Completer<void>();
     _completions.add(completion);
     late final StreamSubscription<NetworkDevice> subscription;
     subscription = stream.listen((device) {
       if (!mounted || generation != _generation) return;
-      setState(() {
-        final previous = _devices[device.ipAddress];
-        if (method == 'discovery' ||
-            (previous != null &&
-                previous.hostName.isEmpty &&
-                device.hostName.isNotEmpty)) {
+      final previous = _devices[device.ipAddress];
+      if (method == 'discovery' && previous == null) {
+        setState(() {
           _devices[device.ipAddress] = device;
-        }
-      });
+        });
+        onDevice?.call(device);
+      } else if (previous != null &&
+          previous.hostName.isEmpty &&
+          device.hostName.isNotEmpty) {
+        setState(() {
+          _devices[device.ipAddress] =
+              previous.copyWith(hostName: device.hostName);
+        });
+      }
     }, onError: (Object error, StackTrace stack) {
       debugPrint('Discovery $method failed: $error');
       if (mounted && generation == _generation) {
@@ -188,27 +337,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
     await completion.future;
     _subscriptions.remove(subscription);
     _completions.remove(completion);
-  }
-
-  Stream<NetworkDevice> _windowsNames() async* {
-    final results = await Future.wait(_rpcCandidates.map((address) async {
-      try {
-        final name = await lookupWindowsRpcName(address);
-        return name == null
-            ? null
-            : NetworkDevice(ipAddress: address, hostName: name);
-      } on SocketException catch (error) {
-        debugPrint('Windows RPC $address: $error');
-      } on TimeoutException catch (error) {
-        debugPrint('Windows RPC $address: $error');
-      } on FormatException catch (error) {
-        debugPrint('Windows RPC $address: $error');
-      }
-      return null;
-    }));
-    for (final device in results.whereType<NetworkDevice>()) {
-      yield device;
-    }
   }
 
   @override
@@ -226,8 +354,16 @@ class _DiscoverPageState extends State<DiscoverPage> {
     for (final completion in _completions) {
       if (!completion.isCompleted) completion.complete();
     }
+    for (final target in _nameTargets) {
+      target.close();
+    }
+    for (final queue in _nameQueues) {
+      queue.cancel();
+    }
     _subscriptions.clear();
     _completions.clear();
+    _nameTargets.clear();
+    _nameQueues.clear();
   }
 
   @override

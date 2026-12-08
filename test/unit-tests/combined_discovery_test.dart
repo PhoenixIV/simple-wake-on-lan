@@ -12,23 +12,41 @@ void main() {
     final devices = await findDevices('10.0.0', progress.add,
         thorough: true,
         hostCount: 3,
-        concurrency: 2,
-        socketScan: (report) async* {
-          report(1);
-          yield NetworkDevice(ipAddress: '10.0.0.1', hostName: 'socket');
-          yield NetworkDevice(ipAddress: '10.0.0.1', hostName: 'duplicate');
-        },
-        icmpProbe: (address) {
-          probed.add(address);
-          return Stream.value(address.endsWith('.2'));
-        },
-        lookupName: (address) async => 'icmp').toList();
+        concurrency: 2, socketScan: (report) async* {
+      report(1);
+      yield NetworkDevice(ipAddress: '10.0.0.1', hostName: 'socket');
+      yield NetworkDevice(ipAddress: '10.0.0.1', hostName: 'duplicate');
+    }, icmpProbe: (address) {
+      probed.add(address);
+      return Stream.value(address.endsWith('.2'));
+    }).toList();
 
     expect(devices.map((d) => d.ipAddress), ['10.0.0.1', '10.0.0.2']);
-    expect(devices.map((d) => d.hostName), ['socket', 'icmp']);
+    expect(devices.map((d) => d.hostName), ['socket', '']);
     expect(probed, unorderedEquals(['10.0.0.2', '10.0.0.3']));
     expect(progress.last, 1);
     expect(progress, orderedEquals([...progress]..sort()));
+  });
+
+  test('ICMP emits a nameless device before remaining probes finish', () async {
+    final pending = StreamController<bool>();
+    final found = Completer<NetworkDevice>();
+    final subscription = findDevices('10.0.0', (_) {},
+            thorough: true,
+            hostCount: 2,
+            concurrency: 1,
+            socketScan: (_) => const Stream.empty(),
+            icmpProbe: (address) =>
+                address.endsWith('.1') ? Stream.value(true) : pending.stream)
+        .listen((device) => found.complete(device));
+    try {
+      final device = await found.future.timeout(const Duration(seconds: 1));
+      expect(device.ipAddress, '10.0.0.1');
+      expect(device.hostName, isEmpty);
+    } finally {
+      await subscription.cancel();
+      await pending.close();
+    }
   });
 
   test('status checks ICMP only when sockets are inconclusive', () async {
@@ -166,6 +184,7 @@ void main() {
             hostCount: 2, concurrency: 1)
         .toList();
     expect(devices.map((device) => device.ipAddress), ['127.0.0.1']);
+    expect(devices.single.hostName, isEmpty);
     expect(progress.last, 1);
   }, skip: !Platform.isLinux || !File('/usr/bin/ping').existsSync());
 

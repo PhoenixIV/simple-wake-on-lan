@@ -53,9 +53,10 @@ response. On Android and iOS, the optional Thorough discovery setting also
 checks hosts that do not respond to TCP with ICMP. It is off by default and
 may make discovery take longer. Android requires the system ping command.
 Discovery does not scan beyond that /24 even on larger subnets. Device names
-are looked up when available; they and the MAC address may still need to be
-entered manually. Firewalls and silent devices can affect discovery and status
-checks; a lack of response does not prove a device is offline.
+are looked up as devices are discovered and appear when available; names and
+MAC addresses may still need to be entered manually. Firewalls and silent
+devices can affect discovery and status checks; a lack of response does not
+prove a device is offline.
 
 Wake destinations may be IPv4 addresses or hostnames resolving to IPv4. The
 app sends direct packets and, for targets on the local Wi-Fi subnet, also sends

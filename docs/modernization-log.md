@@ -112,6 +112,9 @@
 - Replaced the unsafe iOS ping plugin approach with a bounded native ICMP
   implementation supporting per-probe cancellation and timeouts. Its
   real-network and permission behavior still needs physical iOS testing.
+- Devices now appear by IP as soon as they respond. Reverse DNS, NetBIOS,
+  mDNS, LLMNR and applicable Windows RPC name lookups start while discovery
+  continues, with bounded DNS/RPC concurrency and generation-guarded results.
 
 ## Validation constraints
 

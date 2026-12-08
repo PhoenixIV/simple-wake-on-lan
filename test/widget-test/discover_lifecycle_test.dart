@@ -24,6 +24,7 @@ void main() {
         devices: const [],
         updateDevicesList: (_, __) {},
         wifiIp: () async => '10.0.0.1',
+        nameScans: const [],
         scan: (_, progress, __, ___) {
           final controller =
               StreamController<NetworkDevice>(onCancel: () => cancellations++);
@@ -66,6 +67,7 @@ void main() {
         devices: const [],
         updateDevicesList: (_, __) {},
         wifiIp: () async => '10.0.0.1',
+        nameScans: const [],
         scan: (_, __, ___, ____) => Stream.error(StateError('scan failed')),
       ),
     ));
@@ -93,6 +95,7 @@ void main() {
         updateDevicesList: (_, __) {},
         wifiIp: () async => '10.0.0.1',
         thoroughDiscovery: () async => enabled,
+        nameScans: const [],
         scan: (_, __, ___, thorough) {
           selected.add(thorough);
           return StreamController<NetworkDevice>().stream;
@@ -107,6 +110,183 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(selected, [false, true]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('names appear while discovery is still running', (tester) async {
+    final scan = StreamController<NetworkDevice>();
+    final reverse = Completer<String>();
+    final name = Completer<void>();
+    final requested = <int>[];
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: DiscoverPage(
+        devices: const [],
+        updateDevicesList: (_, __) {},
+        wifiIp: () async => '10.0.0.1',
+        reverseLookup: (_) => reverse.future,
+        nameScans: [
+          (_, __, hosts) async* {
+            await for (final suffix in hosts) {
+              requested.add(suffix);
+              await name.future;
+              yield NetworkDevice(ipAddress: '10.0.0.$suffix', hostName: 'NAS');
+            }
+          },
+        ],
+        scan: (_, __, ___, ____) => scan.stream,
+      ),
+    ));
+    await tester.pump();
+    scan.add(NetworkDevice(ipAddress: '10.0.0.2'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('10.0.0.2'), findsOneWidget);
+    expect(requested, [2]);
+    expect(find.text('NAS'), findsNothing);
+
+    name.complete();
+    await tester.pump();
+    expect(find.text('NAS'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+    reverse.complete('later-name');
+    scan.add(NetworkDevice(ipAddress: '10.0.0.2'));
+    await tester.pump();
+    expect(find.text('NAS'), findsOneWidget);
+    expect(find.text('later-name'), findsNothing);
+    expect(requested, [2]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('stale name lookup results are ignored after refresh',
+      (tester) async {
+    final scans = <StreamController<NetworkDevice>>[];
+    final reverse = Completer<String>();
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: DiscoverPage(
+        devices: const [],
+        updateDevicesList: (_, __) {},
+        wifiIp: () async => '10.0.0.1',
+        nameScans: const [],
+        reverseLookup: (_) => reverse.future,
+        scan: (_, __, ___, ____) {
+          final controller = StreamController<NetworkDevice>();
+          scans.add(controller);
+          return controller.stream;
+        },
+      ),
+    ));
+    await tester.pump();
+    scans.first.add(NetworkDevice(ipAddress: '10.0.0.2'));
+    await tester.pump();
+    await tester.drag(find.byType(ListView).first, const Offset(0, 400));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(scans.length, 2);
+    scans.last.add(NetworkDevice(ipAddress: '10.0.0.2', hostName: 'new'));
+    await tester.pump();
+    reverse.complete('stale');
+    await tester.pump();
+    expect(find.text('new'), findsOneWidget);
+    expect(find.text('stale'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('reverse DNS is bounded and queued lookups stop on dispose',
+      (tester) async {
+    final scan = StreamController<NetworkDevice>();
+    final lookups = <Completer<String>>[];
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: DiscoverPage(
+        devices: const [],
+        updateDevicesList: (_, __) {},
+        wifiIp: () async => '10.0.0.1',
+        nameScans: const [],
+        reverseLookup: (_) {
+          final lookup = Completer<String>();
+          lookups.add(lookup);
+          return lookup.future;
+        },
+        scan: (_, __, ___, ____) => scan.stream,
+      ),
+    ));
+    await tester.pump();
+    for (var i = 1; i <= 20; i++) {
+      scan.add(NetworkDevice(ipAddress: '10.0.0.$i'));
+    }
+    await tester.pump();
+    expect(lookups, hasLength(8));
+    lookups.first.complete('');
+    await tester.pump();
+    expect(lookups, hasLength(9));
+    await tester.pumpWidget(const SizedBox());
+    for (final lookup in lookups.where((lookup) => !lookup.isCompleted)) {
+      lookup.complete('');
+    }
+    await tester.pump();
+    expect(lookups, hasLength(9));
+  });
+
+  testWidgets('Windows RPC lookup starts while discovery is running',
+      (tester) async {
+    final scan = StreamController<NetworkDevice>();
+    final result = Completer<String?>();
+    var started = false;
+    late void Function(String, Map<int, String>) onPorts;
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: DiscoverPage(
+        devices: const [],
+        updateDevicesList: (_, __) {},
+        wifiIp: () async => '10.0.0.1',
+        nameScans: const [],
+        reverseLookup: (_) async => '',
+        rpcLookup: (_) {
+          started = true;
+          return result.future;
+        },
+        scan: (_, __, callback, ___) {
+          onPorts = callback;
+          return scan.stream;
+        },
+      ),
+    ));
+    await tester.pump();
+    onPorts('10.0.0.2', {135: 'open'});
+    scan.add(NetworkDevice(ipAddress: '10.0.0.2'));
+    await tester.pump();
+    expect(started, isTrue);
+    result.complete('Windows PC');
+    await tester.pump();
+    expect(find.text('Windows PC'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

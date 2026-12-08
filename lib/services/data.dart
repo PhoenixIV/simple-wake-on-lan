@@ -129,7 +129,7 @@ class NetworkDevice extends Device {
 
   // TODO: not all parameters are necessary
   @override
-  Device copyWith({
+  NetworkDevice copyWith({
     String? id,
     String? hostName,
     String? ipAddress,

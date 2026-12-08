@@ -28,4 +28,19 @@ void main() {
     expect(await probeSocketHost('127.0.0.1', [port]), ['refused']);
     expect(await isDeviceReachable('127.0.0.1', ports: [port]), isTrue);
   });
+
+  test('socket discovery emits without a name and reports port results',
+      () async {
+    final portResults = <String, Map<int, String>>{};
+    final device = await findDevicesBySockets('127.0.0', (_) {},
+            onPortResults: (ip, results) => portResults[ip] = results)
+        .first
+        .timeout(const Duration(seconds: 10));
+
+    expect(device.hostName, isEmpty);
+    final results = portResults[device.ipAddress];
+    expect(results, isNotNull);
+    expect(results!.keys, containsAll([445, 135, 3389, 5357, 80, 22]));
+    expect(results.values, anyOf(contains('open'), contains('refused')));
+  });
 }

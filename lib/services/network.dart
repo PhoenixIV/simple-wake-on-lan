@@ -106,7 +106,6 @@ Stream<NetworkDevice> findDevices(
   void Function(String ip, Map<int, String> results)? onPortResults,
   Stream<NetworkDevice> Function(void Function(double))? socketScan,
   ReachabilityProbe? icmpProbe,
-  Future<String> Function(String)? lookupName,
   bool thorough = false,
   int hostCount = 254,
   int concurrency = _icmpConcurrency,
@@ -115,7 +114,6 @@ Stream<NetworkDevice> findDevices(
       thorough && (icmpProbe != null || Platform.isAndroid || Platform.isIOS);
   final probe =
       icmpProbe ?? (Platform.isIOS ? probeIosIcmpHost : probeIcmpHost);
-  final names = lookupName ?? _reverseName;
   final seen = <String>{};
   final active = <StreamSubscription<bool>, Completer<bool>>{};
   StreamSubscription<NetworkDevice>? sockets;
@@ -132,7 +130,9 @@ Stream<NetworkDevice> findDevices(
           findDevicesBySockets(prefix, (v) => progress(v * (useIcmp ? .5 : 1)),
               onPortResults: onPortResults);
       sockets = stream.listen((device) {
-        if (!cancelled && seen.add(device.ipAddress)) controller.add(device);
+        if (!cancelled && seen.add(device.ipAddress)) {
+          controller.add(device);
+        }
       }, onError: (Object error, StackTrace stack) {
         if (!socketDone.isCompleted) socketDone.completeError(error, stack);
       }, onDone: () {
@@ -180,11 +180,7 @@ Stream<NetworkDevice> findDevices(
                 }
                 if (cancelled) return;
                 if (reachable && seen.add(address)) {
-                  final name = await names(address);
-                  if (!cancelled) {
-                    controller
-                        .add(NetworkDevice(ipAddress: address, hostName: name));
-                  }
+                  controller.add(NetworkDevice(ipAddress: address));
                 }
               }
               if (!cancelled) {
@@ -324,20 +320,6 @@ void _scanSubnetIcmp(List<Object?> args) {
     await scan.cancel();
     control.close();
   });
-}
-
-Future<String> _reverseName(String address) async {
-  try {
-    final host = (await InternetAddress(address)
-            .reverse()
-            .timeout(const Duration(seconds: 2)))
-        .host;
-    return host == address ? '' : host;
-  } on SocketException {
-    return '';
-  } on TimeoutException {
-    return '';
-  }
 }
 
 /// MAC discovery findings: ../../docs/mac-discovery.md.
@@ -490,23 +472,11 @@ Future<void> _scanSubnetSockets(List<Object?> args) async {
       final address = '$prefix.${nextIndex++}';
       final results = await probeSocketHost(address, _socketPorts);
       if (results.any((r) => r == 'open' || r == 'refused')) {
-        String host = "";
-        try {
-          host = (await InternetAddress(address)
-                  .reverse()
-                  .timeout(const Duration(seconds: 2)))
-              .host;
-          if (host == address) host = '';
-        } on SocketException catch (e) {
-          debugPrint('Reverse DNS for $address failed: ${e.message}');
-        } on TimeoutException {
-          debugPrint('Reverse DNS for $address timed out');
-        }
         final ports = {
           for (var i = 0; i < _socketPorts.length; i++)
             _socketPorts[i]: results[i]
         };
-        sendPort.send([address, host, ports]);
+        sendPort.send([address, '', ports]);
       }
       final percent = ++done * 100 ~/ 254;
       if (percent != lastPercent) {
