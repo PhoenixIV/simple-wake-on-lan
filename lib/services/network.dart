@@ -12,13 +12,15 @@ Stream<NetworkDevice> findDevicesInNetwork(
   String networkPrefix,
   void Function(double) progressCallback,
 ) {
-  final controller = StreamController<NetworkDevice>();
+  late final StreamController<NetworkDevice> controller;
+  var cancelled = false;
   var progress = 0;
   const step = 25;
 
   /* Recursive function which pings a single device and schedules the next ping
     step ips away from the current as long as this ip is still within the subnet */
   void pingDevice(int index) async {
+    if (cancelled) return;
     final address = '$networkPrefix.$index';
     final ping = Ping(address, count: 1, timeout: AppConstants.homePingTimeout);
 
@@ -34,30 +36,39 @@ Stream<NetworkDevice> findDevicesInNetwork(
         } on SocketException {
           host = "";
         }
+        if (cancelled) return;
         controller.add(NetworkDevice(ipAddress: address, hostName: host));
         break;
       }
     }
 
-    // If the end of the subnet is reached, close the stream
-    if (index == 254) {
-      controller.close();
-    }
+    if (cancelled) return;
 
     // Increase the progress variable and report the result to the UI
-    final progressPercent = ++progress / 255;
+    final progressPercent = ++progress / 254;
     progressCallback(progressPercent);
 
+    // Close the stream once every address has been checked
+    if (progress >= 254) {
+      controller.close();
+      return;
+    }
+
     // Schedule the next ping
-    if (index + step < 255) {
+    if (index + step <= 254) {
       pingDevice(index + step);
     }
   }
 
-  // Start the initial pings.
-  for (int i = 1; i <= step; i++) {
-    pingDevice(i);
-  }
+  // Start pinging only once the stream is listened to; stop when cancelled.
+  controller = StreamController<NetworkDevice>(
+    onListen: () {
+      for (int i = 1; i <= step; i++) {
+        pingDevice(i);
+      }
+    },
+    onCancel: () => cancelled = true,
+  );
 
   return controller.stream;
 }
