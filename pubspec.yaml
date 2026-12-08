@@ -56,6 +56,7 @@ dependencies:
   package_info_plus: ^4.0.2
   rich_text_controller: ^1.4.2
   device_info_plus: ^9.0.2
+  xml: ^6.2.2
 
 dev_dependencies:
 
