@@ -1,4 +1,5 @@
 import 'package:simple_wake_on_lan/services/utilities.dart';
+import 'device_types.dart';
 
 abstract class Device implements Comparable<NetworkDevice> {
   final String hostName;
@@ -16,8 +17,9 @@ abstract class Device implements Comparable<NetworkDevice> {
       required this.ipAddress,
       required this.macAddress,
       this.wolPort,
-      this.deviceType,
-      this.secureOnPassword});
+      String? deviceType,
+      this.secureOnPassword})
+      : deviceType = DeviceTypes.normalize(deviceType);
 
   Device copyWith({
     String? id,

@@ -449,8 +449,10 @@ Future<List<String>> probeSocketHost(String address, List<int> ports,
   return results;
 }
 
-/// Reports whether any of the discovery ports accepted or refused a connection.
-Future<bool> isDeviceReachable(String address,
+/// Returns true on a response and false on a completed, unanswered probe.
+/// False indicates no response, not proof that the device is offline.
+/// Returns null for socket errors when no ICMP fallback is available.
+Future<bool?> deviceReachability(String address,
     {List<int> ports = _socketPorts,
     Future<List<String>> Function(String, List<int>)? socketProbe,
     ReachabilityProbe? icmpProbe,
@@ -469,10 +471,26 @@ Future<bool> isDeviceReachable(String address,
   if (results.any((result) => result == 'open' || result == 'refused')) {
     return true;
   }
-  if (icmpProbe != null || Platform.isAndroid) {
-    return await (icmpProbe ?? probeIcmpHost)(target).first;
+  if (icmpProbe != null || Platform.isAndroid || Platform.isIOS) {
+    final probe =
+        icmpProbe ?? (Platform.isIOS ? probeIosIcmpHost : probeIcmpHost);
+    return await probe(target).first;
   }
-  return false;
+  return results.any((result) => result.startsWith('error')) ? null : false;
+}
+
+/// Used by wake polling, where an inconclusive check should be retried.
+Future<bool> isDeviceReachable(String address,
+    {List<int> ports = _socketPorts,
+    Future<List<String>> Function(String, List<int>)? socketProbe,
+    ReachabilityProbe? icmpProbe,
+    Future<List<InternetAddress>> Function(String)? lookupHost}) async {
+  return await deviceReachability(address,
+          ports: ports,
+          socketProbe: socketProbe,
+          icmpProbe: icmpProbe,
+          lookupHost: lookupHost) ==
+      true;
 }
 
 Future<void> _scanSubnetSockets(List<Object?> args) async {
@@ -509,7 +527,9 @@ Future<void> _scanSubnetSockets(List<Object?> args) async {
 
 /// sends the magic packet to the [device] that should receive a magic wol package in order to get woken up
 Stream<Message> sendWolPackage(
-    {required BuildContext context, required NetworkDevice device}) async* {
+    {required BuildContext context,
+    required NetworkDevice device,
+    @visibleForTesting Future<bool> Function(String)? statusProbe}) async* {
   // Validate correct formatting of ip and mac addresses
   final ip = device.ipAddress;
   final mac = device.macAddress;
@@ -626,7 +646,11 @@ Stream<Message> sendWolPackage(
         type: MsgType.status);
 
     try {
-      online = await isDeviceReachable(target.address);
+      online = await (statusProbe ?? isDeviceReachable)(target.address);
+    } on StateError catch (error) {
+      debugPrint('Device status check failed (${error.runtimeType}).');
+      yield Message(text: homeWolCardStatusFail, type: MsgType.error);
+      return;
     } on Exception catch (error) {
       debugPrint('Device status check failed (${error.runtimeType}).');
       yield Message(text: homeWolCardStatusFail, type: MsgType.error);

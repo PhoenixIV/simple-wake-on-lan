@@ -73,6 +73,19 @@ void main() {
         isFalse);
   });
 
+  test('completed status probes distinguish no response from errors', () async {
+    expect(
+        await deviceReachability('10.0.0.1',
+            socketProbe: (_, __) async => ['timeout', 'error 113'],
+            icmpProbe: (_) => Stream.value(false)),
+        isFalse);
+    expect(
+        await deviceReachability('10.0.0.1',
+            socketProbe: (_, __) async => ['timeout'],
+            icmpProbe: (_) => Stream.value(true)),
+        isTrue);
+  });
+
   test('socket and ICMP failures are reported', () async {
     await expectLater(
         findDevices('10.0.0', (_) {},

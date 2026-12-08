@@ -51,6 +51,7 @@ class MyApp extends StatelessWidget {
           ValueListenableBuilder<Locale?>(
         valueListenable: debugLocale,
         builder: (context, locale, _) => MaterialApp(
+          navigatorObservers: [homeRouteObserver],
           locale: kDebugMode ? locale : null,
           onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
           localizationsDelegates: const [
@@ -91,6 +92,11 @@ class _MyHomePageState extends State<MyHomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final surface = Theme.of(context).colorScheme.surfaceVariant;
+    final iconBrightness =
+        ThemeData.estimateBrightnessForColor(surface) == Brightness.dark
+            ? Brightness.light
+            : Brightness.dark;
     final screens = [
       HomePage(
           title: AppLocalizations.of(context)!.homePageTitle,
@@ -113,13 +119,13 @@ class _MyHomePageState extends State<MyHomePage> {
     ];
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent, //top status bar
-        systemNavigationBarColor: Theme.of(context)
-            .colorScheme
-            .surfaceVariant, // navigation bar color, the one Im looking for
-        statusBarIconBrightness: Brightness.dark, // status bar icons' color
-        systemNavigationBarIconBrightness:
-            Brightness.dark, //navigation bar icons' color
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: surface,
+        statusBarIconBrightness: iconBrightness,
+        statusBarBrightness: iconBrightness == Brightness.light
+            ? Brightness.dark
+            : Brightness.light,
+        systemNavigationBarIconBrightness: iconBrightness,
       ),
       child: Scaffold(
         body: screens[selectedNavigationIndex],
