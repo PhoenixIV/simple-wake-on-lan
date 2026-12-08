@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../constants.dart';
 import '../screens/home/bottom_sheet_form.dart';
-import 'chip_cards.dart';
+import '../services/device_types.dart';
 
 void showCustomBottomSheet(
     {required BuildContext context, required ModularBottomFormPage formPage}) {
@@ -94,13 +94,11 @@ Widget customAlertDialog(
   );
 }
 
-/// get the icon for a specific [deviceType]. If the device type is not found, return null
-/// uses the AppConstants().getChipsDeviceTypes() list and searches for the device type matching the given deviceType
-/// orElse in the firstWhere function is needed if the deviceType is not found in the list so no state error is thrown
-IconData? getIcon(String? deviceType) {
+/// Returns the device icon, falling back to the default for unknown types.
+IconData getIcon(String? deviceType) {
+  final normalized = DeviceTypes.normalize(deviceType);
   return AppConstants()
       .getChipsDeviceTypes()
-      .firstWhere((element) => element.value == deviceType,
-          orElse: () => const CustomChoiceChip(value: ''))
-      .icon;
+      .firstWhere((element) => element.value == normalized)
+      .icon!;
 }

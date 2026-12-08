@@ -2,6 +2,7 @@ import 'package:adaptive_theme/adaptive_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:simple_wake_on_lan/widgets/chip_cards.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'services/device_types.dart';
 
 class AppConstants {
   /// Navigation Bar Icons
@@ -26,7 +27,7 @@ class AppConstants {
   static const infoMessageColor = Colors.black;
 
   // Discover Page Elements
-  static const addCustomDeviceType = 'desktop';
+  static const addCustomDeviceType = DeviceTypes.defaultType;
 
   // Form Elements
   static const formIcon = Icons.done_rounded;
@@ -83,55 +84,55 @@ class AppConstants {
               ? AppLocalizations.of(context)!.deviceChoiceServer
               : null,
           icon: Icons.storage_rounded,
-          value: 'server'),
+          value: DeviceTypes.server),
       CustomChoiceChip(
           label: context != null
               ? AppLocalizations.of(context)!.deviceChoiceDesktop
               : null,
           icon: Icons.desktop_mac_rounded,
-          value: 'desktop'),
+          value: DeviceTypes.desktop),
       CustomChoiceChip(
           label: context != null
               ? AppLocalizations.of(context)!.deviceChoiceLaptop
               : null,
           icon: Icons.laptop_mac,
-          value: 'laptop'),
+          value: DeviceTypes.laptop),
       CustomChoiceChip(
           label: context != null
               ? AppLocalizations.of(context)!.deviceChoicePrinter
               : null,
           icon: Icons.print_rounded,
-          value: 'printer'),
+          value: DeviceTypes.printer),
       CustomChoiceChip(
           label: context != null
               ? AppLocalizations.of(context)!.deviceChoiceNetwork
               : null,
           icon: Icons.lan_rounded,
-          value: 'network'),
+          value: DeviceTypes.network),
       CustomChoiceChip(
           label: context != null
               ? AppLocalizations.of(context)!.deviceChoiceIOT
               : null,
           icon: Icons.smart_toy,
-          value: 'iot'),
+          value: DeviceTypes.iot),
       CustomChoiceChip(
           label: context != null
               ? AppLocalizations.of(context)!.deviceChoiceTv
               : null,
           icon: Icons.tv_rounded,
-          value: 'tv'),
+          value: DeviceTypes.tv),
       CustomChoiceChip(
           label: context != null
               ? AppLocalizations.of(context)!.deviceChoiceMobile
               : null,
           icon: Icons.phone_iphone,
-          value: 'mobile'),
+          value: DeviceTypes.mobile),
       CustomChoiceChip(
           label: context != null
               ? AppLocalizations.of(context)!.deviceChoiceOther
               : null,
           icon: Icons.tune_rounded,
-          value: 'other'),
+          value: DeviceTypes.other),
     ];
   }
 

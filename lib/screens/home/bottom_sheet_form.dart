@@ -4,6 +4,7 @@ import 'package:simple_wake_on_lan/constants.dart';
 import 'package:simple_wake_on_lan/screens/home/discover.dart';
 import 'package:simple_wake_on_lan/screens/home/home.dart';
 import 'package:simple_wake_on_lan/services/data.dart';
+import 'package:simple_wake_on_lan/services/device_types.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:simple_wake_on_lan/widgets/layout_elements.dart';
 import 'package:rich_text_controller/rich_text_controller.dart';
@@ -52,7 +53,7 @@ abstract class ModularBottomFormPage extends StatefulWidget {
   Device get getDevice {
     // tryParse: "save with errors" can let non-numeric junk through.
     final wolPort = int.tryParse(controllerPort.text);
-    final deviceType = controllerIcon.text.isEmpty ? null : controllerIcon.text;
+    final deviceType = DeviceTypes.normalize(controllerIcon.text);
     final macAddress = normalizeMacAddress(controllerMac.text);
     final secureOn = controllerSecureOn.text.isEmpty
         ? null
@@ -160,14 +161,10 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
     }
 
     // initialize the icon selector
-    final deviceType = widget.chipDeviceTypes
-        .where((element) => element.value == widget.device.deviceType);
-    if (deviceType.isNotEmpty) {
-      indexIconSelector = widget.chipDeviceTypes.indexOf(deviceType.first);
-    }
-    if (widget.device.deviceType != null) {
-      widget.controllerIcon.text = widget.device.deviceType.toString();
-    }
+    final deviceType = DeviceTypes.normalize(widget.device.deviceType);
+    indexIconSelector =
+        widget.chipDeviceTypes.indexWhere((chip) => chip.value == deviceType);
+    widget.controllerIcon.text = deviceType;
   }
 
   @override
@@ -182,62 +179,74 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
           currentFocus.unfocus();
         }
       },
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-            20, 15, 20, MediaQuery.of(context).viewInsets.bottom),
-        child: ListView(
-          primary: true,
-          shrinkWrap: true,
-          children: [
-            dragIndicator(),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  widget.title,
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                buildSaveButton(context),
-              ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Keep the handle outside the scrollable so sheet dragging wins here.
+          dragIndicator(),
+          Flexible(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                  20, 0, 20, MediaQuery.of(context).viewInsets.bottom),
+              child: ListView(
+                primary: true,
+                shrinkWrap: true,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        widget.title,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      buildSaveButton(context),
+                    ],
+                  ),
+                  getCustomTextFormField(
+                    label: AppLocalizations.of(context)!.formNameHint,
+                    formKey: widget.formKeyName,
+                    controller: widget.controllerName,
+                    validator: createValidator(AppConstants.nameValidationRegex,
+                        AppLocalizations.of(context)!.formNameError),
+                  ),
+                  getCustomTextFormField(
+                      label: AppLocalizations.of(context)!.formIpHint,
+                      formKey: widget.formKeyIp,
+                      controller: widget.controllerIp,
+                      validator: (value) =>
+                          value != null && isValidHostAddress(value)
+                              ? null
+                              : AppLocalizations.of(context)!.formIpError),
+                  getCustomTextFormField(
+                      label: AppLocalizations.of(context)!.formMacHint,
+                      formKey: widget.formKeyMac,
+                      controller: widget.controllerMac,
+                      validator: createValidator(
+                          AppConstants.macValidationRegex,
+                          AppLocalizations.of(context)!.formMacError),
+                      inputFormatters: [MACAddressFormatter()]),
+                  getCustomTextFormField(
+                      label: AppLocalizations.of(context)!.formSecureOnHint,
+                      formKey: widget.formKeySecureOn,
+                      controller: widget.controllerSecureOn,
+                      validator: (value) => value == null || value.isEmpty
+                          ? null
+                          : createValidator(
+                              AppConstants.secureOnValidationRegex,
+                              AppLocalizations.of(context)!
+                                  .formSecureOnError)(value),
+                      inputFormatters: [MACAddressFormatter()]),
+                  const SizedBox(
+                    height: 20,
+                  ),
+                  buildPortSelector(textTheme),
+                  buildIconSelector(textTheme),
+                  if (widget.deleteButton) buildDeleteButton(),
+                ],
+              ),
             ),
-            getCustomTextFormField(
-              label: AppLocalizations.of(context)!.formNameHint,
-              formKey: widget.formKeyName,
-              controller: widget.controllerName,
-              validator: createValidator(AppConstants.nameValidationRegex,
-                  AppLocalizations.of(context)!.formNameError),
-            ),
-            getCustomTextFormField(
-                label: AppLocalizations.of(context)!.formIpHint,
-                formKey: widget.formKeyIp,
-                controller: widget.controllerIp,
-                validator: (value) => value != null && isValidHostAddress(value)
-                    ? null
-                    : AppLocalizations.of(context)!.formIpError),
-            getCustomTextFormField(
-                label: AppLocalizations.of(context)!.formMacHint,
-                formKey: widget.formKeyMac,
-                controller: widget.controllerMac,
-                validator: createValidator(AppConstants.macValidationRegex,
-                    AppLocalizations.of(context)!.formMacError),
-                inputFormatters: [MACAddressFormatter()]),
-            getCustomTextFormField(
-                label: AppLocalizations.of(context)!.formSecureOnHint,
-                formKey: widget.formKeySecureOn,
-                controller: widget.controllerSecureOn,
-                validator: (value) => value == null || value.isEmpty
-                    ? null
-                    : createValidator(AppConstants.secureOnValidationRegex,
-                        AppLocalizations.of(context)!.formSecureOnError)(value),
-                inputFormatters: [MACAddressFormatter()]),
-            const SizedBox(
-              height: 20,
-            ),
-            buildPortSelector(textTheme),
-            buildIconSelector(textTheme),
-            if (widget.deleteButton) buildDeleteButton(),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -281,9 +290,6 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
     }
     if (!widget.formKeyPort.currentState!.validate()) {
       errorMessage.add(AppLocalizations.of(context)!.formErrorMessagePort);
-    }
-    if (indexIconSelector == null) {
-      errorMessage.add(AppLocalizations.of(context)!.formErrorMessageType);
     }
 
     if (errorMessage.isNotEmpty) {
@@ -387,14 +393,23 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
   }
 
   /// Pill shaped container which tries to indicate that the bottom sheet can be dragged
-  Center dragIndicator() {
-    return Center(
-      child: Container(
-          height: 5.0,
-          width: 40.0,
-          decoration: BoxDecoration(
-              color: Colors.grey[300],
-              borderRadius: const BorderRadius.all(Radius.circular(8.0)))),
+  Widget dragIndicator() {
+    return SizedBox(
+      key: const ValueKey('device-form-drag-handle'),
+      width: double.infinity,
+      height: 48,
+      child: ColoredBox(
+        color: Colors.transparent,
+        child: Align(
+          alignment: const Alignment(0, -0.25),
+          child: Container(
+              height: 5.0,
+              width: 40.0,
+              decoration: BoxDecoration(
+                  color: Colors.grey[300],
+                  borderRadius: const BorderRadius.all(Radius.circular(8.0)))),
+        ),
+      ),
     );
   }
 
@@ -544,21 +559,12 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
                           ],
                         ),
                       ),
-                      side: _showErrors && indexIconSelector == null
-                          ? BorderSide(
-                              color: Theme.of(context).colorScheme.error,
-                            )
-                          : null,
                       selected: indexIconSelector == index,
                       onSelected: (bool selected) {
                         setState(() {
-                          indexIconSelector = selected ? index : null;
-                          if (selected) {
-                            widget.controllerIcon.text =
-                                chipsDeviceTypes[index].value.toString();
-                          } else {
-                            widget.controllerIcon.text = '';
-                          }
+                          indexIconSelector = index;
+                          widget.controllerIcon.text =
+                              chipsDeviceTypes[index].value;
                         });
                       },
                     );
@@ -566,16 +572,6 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
             ],
           ),
         ),
-        // error text
-        if (_showErrors && indexIconSelector == null)
-          Padding(
-            padding: const EdgeInsets.only(left: 12.0),
-            child: Text(
-              AppLocalizations.of(context)!.formIconError,
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.error, fontSize: 12),
-            ),
-          ),
         const SizedBox(
           height: 15,
         )

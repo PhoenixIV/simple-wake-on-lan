@@ -177,31 +177,27 @@ class DeviceCard extends StatelessWidget {
             subtitle: subtitle != null ? Text(subtitle!) : null,
             minLeadingWidth: 0,
             // ignore: sized_box_for_whitespace
-            leading: deviceType != null && getIcon(deviceType!) != null
-                ? SizedBox(
-                    height: double.infinity,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.center,
-                      children: [
-                        Icon(
-                          getIcon(deviceType!),
-                        ),
-                        Positioned(
-                          // draw a red marble
-                          top: 12.0,
-                          right: -4.0,
-                          child: Icon(Icons.brightness_1,
-                              size: 12.0,
-                              color: isOnline == null
-                                  ? Colors.grey
-                                  : isOnline!
-                                      ? AppConstants.successMessageColor
-                                      : AppConstants.errorMessageColor),
-                        )
-                      ],
-                    ))
-                : null,
+            leading: SizedBox(
+              height: double.infinity,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  Icon(getIcon(deviceType)),
+                  Positioned(
+                    top: 12.0,
+                    right: -4.0,
+                    child: Icon(Icons.brightness_1,
+                        size: 12.0,
+                        color: isOnline == null
+                            ? Colors.grey
+                            : isOnline!
+                                ? AppConstants.successMessageColor
+                                : AppConstants.errorMessageColor),
+                  )
+                ],
+              ),
+            ),
             trailing: trailing,
           ),
         ));

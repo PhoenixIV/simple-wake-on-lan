@@ -1,0 +1,37 @@
+import 'package:simple_wake_on_lan/services/data.dart';
+import 'package:simple_wake_on_lan/services/database.dart';
+import 'package:simple_wake_on_lan/services/device_types.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('legacy and invalid types load and serialize with a default', () {
+    for (final value in [null, '', 'unknown']) {
+      final json = <String, dynamic>{
+        'id': '1',
+        'hostName': 'Computer',
+        'ipAddress': '192.168.1.1',
+        'macAddress': '00:11:22:33:44:55',
+        'modified': '2024-01-01T00:00:00.000Z',
+        if (value != null) 'deviceType': value,
+      };
+      final device = StorageDevice.fromJson(json);
+      expect(device.deviceType, DeviceTypes.defaultType);
+      expect(device.toJson()['deviceType'], DeviceTypes.defaultType);
+    }
+    final loaded = DeviceStorage.parseDevices(
+        '[{"id":"1","hostName":"Computer","ipAddress":"192.168.1.1",'
+        '"macAddress":"00:11:22:33:44:55","modified":"2024-01-01T00:00:00Z",'
+        '"deviceType":null}]');
+    expect(loaded.single.deviceType, DeviceTypes.defaultType);
+  });
+
+  test('new, copied and converted devices retain a valid type', () {
+    final device = NetworkDevice();
+    expect(device.deviceType, DeviceTypes.defaultType);
+    expect(device.copyWith(deviceType: '').deviceType, DeviceTypes.defaultType);
+    final stored = device.toStorageDevice(
+        id: '1', modified: DateTime.utc(2024), deviceType: 'printer');
+    expect(stored.deviceType, DeviceTypes.printer);
+    expect(stored.toNetworkDevice().deviceType, DeviceTypes.printer);
+  });
+}
