@@ -39,6 +39,16 @@
       }
     }
   },
+  "homeWolCardSecureOn": "'{password}' is an invalid SecureOn password",
+  "@homeWolCardSecureOn": {
+    "placeholders": {
+      "password": {
+        "type": "String",
+        "example": "12:AB:00:00:00:00",
+        "description": "The SecureOn password which was provided by the user."
+      }
+    }
+  },
   "homeWolCardMac": "'{mac}' is an invalid MAC address",
   "@homeWolCardMac": {
     "placeholders": {
@@ -124,6 +134,8 @@
   "formIpError": "invalid IP address or hostname",
   "formMacHint": "MAC Address",
   "formMacError": "invalid MAC Address",
+  "formSecureOnHint": "SecureOn password (optional)",
+  "formSecureOnError": "invalid SecureOn password",
   "formPortLabel": "Wake On Lan Port",
   "formPortHint": "Port",
   "formPortError": "invalid",
@@ -142,6 +154,7 @@
   "formErrorMessageName": "device has no name",
   "formErrorMessageIp": "invalid IP address or hostname",
   "formErrorMessageMac": "invalid MAC Address",
+  "formErrorMessageSecureOn": "invalid SecureOn password",
   "formErrorMessagePort": "invalid port",
   "formErrorMessageType": "no device type selected",
   "formDeleteAlertTitle": "Delete Device",
@@ -167,6 +180,8 @@
   "settingsThemeSelectorSystem": "Auto",
   "settingsSystemColorsText": "Use system colors",
   "settingsDiscoveryTitle": "Discovery",
+  "settingsWallpaperColors": "Use wallpaper colors",
+  "settingsWallpaperColorsDescription": "Match the app's colors to your wallpaper (Android 12 and newer). Turn off to use the default colors.",
   "settingsThoroughDiscovery": "Thorough discovery",
   "settingsThoroughDiscoveryDescription": "Also use ICMP to discover devices. Discovery may take longer.",
   "settingsAppDataTitle": "App Data",

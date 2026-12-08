@@ -514,6 +514,16 @@ Stream<Message> sendWolPackage(
     invalid = true;
   }
 
+  final secureOnText = device.secureOnPassword;
+  final normalizedSecureOn =
+      secureOnText == null ? null : normalizeMacAddress(secureOnText);
+  if (normalizedSecureOn != null && !MACAddress.validate(normalizedSecureOn)) {
+    yield Message(
+        text: AppLocalizations.of(context)!.homeWolCardSecureOn(secureOnText!),
+        type: MsgType.error);
+    invalid = true;
+  }
+
   //validate port
   if (port == null || port < 0 || port > 65535) {
     String portString = port == null ? "" : port.toString();
@@ -568,6 +578,8 @@ Stream<Message> sendWolPackage(
       address: IPv4Address(target.address),
       macAddress: MACAddress(normalizedMac),
       port: port!,
+      secureOn:
+          normalizedSecureOn == null ? null : MACAddress(normalizedSecureOn),
     );
     if (result == BroadcastResult.unavailable) {
       yield Message(text: homeWolCardBroadcastUnavailable);

@@ -6,11 +6,14 @@ import 'package:simple_wake_on_lan/constants.dart';
 import 'package:simple_wake_on_lan/screens/about/about.dart';
 import 'package:simple_wake_on_lan/screens/home/home.dart';
 import 'package:simple_wake_on_lan/screens/settings/settings.dart';
+import 'package:simple_wake_on_lan/services/theme_settings.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  await loadThemeSettings();
 
   // Get saved theme mode
   final savedThemeMode = await AdaptiveTheme.getThemeMode();
@@ -30,14 +33,8 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AdaptiveTheme(
-      light: ThemeData(
-        brightness: Brightness.light,
-        useMaterial3: true,
-      ),
-      dark: ThemeData(
-        brightness: Brightness.dark,
-        useMaterial3: true,
-      ),
+      light: appLightTheme(useWallpaperColors),
+      dark: appDarkTheme(useWallpaperColors),
       initial: savedThemeMode ?? AdaptiveThemeMode.system,
       builder: (ThemeData light, ThemeData dark) => MaterialApp(
         onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,

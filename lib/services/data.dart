@@ -7,12 +7,17 @@ abstract class Device implements Comparable<NetworkDevice> {
   final int? wolPort;
   final String? deviceType;
 
+  /// Optional SecureOn password, appended to the magic packet; same notation
+  /// as a MAC address.
+  final String? secureOnPassword;
+
   Device(
       {required this.hostName,
       required this.ipAddress,
       required this.macAddress,
       this.wolPort,
-      this.deviceType});
+      this.deviceType,
+      this.secureOnPassword});
 
   Device copyWith({
     String? id,
@@ -22,6 +27,7 @@ abstract class Device implements Comparable<NetworkDevice> {
     int? wolPort,
     DateTime? modified,
     String? deviceType,
+    String? secureOnPassword,
   });
 
   Map<String, dynamic> toJson();
@@ -40,13 +46,15 @@ class StorageDevice extends Device {
       wolPort,
       this.isOnline,
       required this.modified,
-      deviceType})
+      deviceType,
+      secureOnPassword})
       : super(
             hostName: hostName,
             ipAddress: ipAddress,
             macAddress: macAddress,
             wolPort: wolPort,
-            deviceType: deviceType);
+            deviceType: deviceType,
+            secureOnPassword: secureOnPassword);
 
   @override
   int compareTo(NetworkDevice other) {
@@ -62,6 +70,7 @@ class StorageDevice extends Device {
     int? wolPort,
     DateTime? modified,
     String? deviceType,
+    String? secureOnPassword,
     bool? isOnline,
   }) {
     return StorageDevice(
@@ -72,6 +81,7 @@ class StorageDevice extends Device {
       wolPort: wolPort ?? this.wolPort,
       modified: modified ?? this.modified,
       deviceType: deviceType ?? this.deviceType,
+      secureOnPassword: secureOnPassword ?? this.secureOnPassword,
       isOnline: isOnline ?? this.isOnline,
     );
   }
@@ -85,6 +95,7 @@ class StorageDevice extends Device {
       "macAddress": macAddress,
       "wolPort": wolPort,
       "deviceType": deviceType,
+      if (secureOnPassword != null) "secureOnPassword": secureOnPassword,
       "modified": modified.toIso8601String(),
     };
   }
@@ -98,6 +109,7 @@ class StorageDevice extends Device {
       wolPort: json['wolPort'],
       modified: DateTime.parse(json['modified']),
       deviceType: json['deviceType'],
+      secureOnPassword: json['secureOnPassword'],
     );
   }
 
@@ -108,19 +120,26 @@ class StorageDevice extends Device {
       macAddress: macAddress,
       wolPort: wolPort,
       deviceType: deviceType,
+      secureOnPassword: secureOnPassword,
     );
   }
 }
 
 class NetworkDevice extends Device {
   NetworkDevice(
-      {hostName = '', ipAddress = '', macAddress = '', wolPort, deviceType})
+      {hostName = '',
+      ipAddress = '',
+      macAddress = '',
+      wolPort,
+      deviceType,
+      secureOnPassword})
       : super(
             hostName: hostName,
             ipAddress: ipAddress,
             macAddress: macAddress,
             wolPort: wolPort,
-            deviceType: deviceType);
+            deviceType: deviceType,
+            secureOnPassword: secureOnPassword);
 
   @override
   int compareTo(NetworkDevice other) {
@@ -137,6 +156,7 @@ class NetworkDevice extends Device {
     int? wolPort,
     DateTime? modified,
     String? deviceType,
+    String? secureOnPassword,
   }) {
     return NetworkDevice(
       hostName: hostName ?? this.hostName,
@@ -144,6 +164,7 @@ class NetworkDevice extends Device {
       macAddress: macAddress ?? this.macAddress,
       wolPort: wolPort ?? this.wolPort,
       deviceType: deviceType ?? this.deviceType,
+      secureOnPassword: secureOnPassword ?? this.secureOnPassword,
     );
   }
 
@@ -155,6 +176,7 @@ class NetworkDevice extends Device {
       'hostName': hostName,
       "wolPort": wolPort,
       "deviceType": deviceType,
+      if (secureOnPassword != null) "secureOnPassword": secureOnPassword,
     };
   }
 
@@ -176,6 +198,7 @@ class NetworkDevice extends Device {
     int? wolPort,
     required DateTime modified,
     String? deviceType,
+    String? secureOnPassword,
   }) {
     return StorageDevice(
       id: id,
@@ -185,6 +208,7 @@ class NetworkDevice extends Device {
       wolPort: wolPort ?? this.wolPort,
       modified: modified,
       deviceType: deviceType ?? this.deviceType,
+      secureOnPassword: secureOnPassword ?? this.secureOnPassword,
     );
   }
 }

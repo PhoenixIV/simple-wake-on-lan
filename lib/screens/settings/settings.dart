@@ -1,4 +1,5 @@
 // import 'package:adaptive_theme/adaptive_theme.dart';
+import 'package:adaptive_theme/adaptive_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:simple_wake_on_lan/constants.dart';
@@ -6,6 +7,7 @@ import 'dart:io';
 import '../../services/database.dart';
 import '../../services/data.dart';
 import '../../services/discovery_settings.dart';
+import '../../services/theme_settings.dart';
 import '../../widgets/chip_cards.dart';
 import '../../widgets/layout_elements.dart';
 import '../../widgets/universal_ui_components.dart';
@@ -89,18 +91,24 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
               ),
 
-              /// TODO Switch to toggle between system colors and app colors (Also define section to choose app colors)
-              // TextSubtitle(
-              //     title: AppLocalizations.of(context)!.settingsSystemColorsText,
-              //     child: Switch(
-              //       thumbIcon: thumbIcon,
-              //       value: colors,
-              //       onChanged: (bool value) {
-              //         setState(() {
-              //           colors = value;
-              //         });
-              //       },
-              //     ))
+              if (wallpaperColorsSupported)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                      AppLocalizations.of(context)!.settingsWallpaperColors),
+                  subtitle: Text(AppLocalizations.of(context)!
+                      .settingsWallpaperColorsDescription),
+                  value: useWallpaperColors,
+                  onChanged: (bool value) async {
+                    await saveUseWallpaperColors(value);
+                    if (!mounted) return;
+                    AdaptiveTheme.of(context).setTheme(
+                      light: appLightTheme(value),
+                      dark: appDarkTheme(value),
+                    );
+                    setState(() {});
+                  },
+                ),
             ],
           ),
           if (supportsThoroughDiscovery)

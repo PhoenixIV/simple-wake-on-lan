@@ -144,6 +144,7 @@ void main() {
       ),
     ));
     await tester.pump();
+    await tester.pump(); // the scan starts after the first frame
     scan.add(NetworkDevice(ipAddress: '10.0.0.2'));
     await tester.pump();
     await tester.pump();

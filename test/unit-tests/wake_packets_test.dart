@@ -142,4 +142,15 @@ void main() {
       }
     });
   });
+
+  test('magic packet appends the SecureOn password', () {
+    final packet = magicPacket(MACAddress('00:11:22:33:44:55'),
+        secureOn: MACAddress('aa:bb:cc:dd:ee:ff'));
+    expect(packet.length, 6 + 16 * 6 + 6);
+    expect(packet.sublist(0, 6), List.filled(6, 0xff));
+    expect(packet.sublist(6, 12), [0x00, 0x11, 0x22, 0x33, 0x44, 0x55]);
+    expect(packet.sublist(packet.length - 6),
+        [0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff]);
+    expect(magicPacket(MACAddress('00:11:22:33:44:55')).length, 102);
+  });
 }

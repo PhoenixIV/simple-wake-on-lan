@@ -39,6 +39,16 @@
       }
     }
   },
+  "homeWolCardSecureOn": "'{password}' 不是有效的 SecureOn 密码",
+  "@homeWolCardSecureOn": {
+    "placeholders": {
+      "password": {
+        "type": "String",
+        "example": "12:AB:00:00:00:00",
+        "description": "The SecureOn password which was provided by the user."
+      }
+    }
+  },
   "homeWolCardMac": "'{mac}' 不是有效的 MAC 地址",
   "@homeWolCardMac": {
     "placeholders": {
@@ -124,6 +134,8 @@
   "formIpError": "无效的 IP 地址或主机名",
   "formMacHint": "MAC 地址",
   "formMacError": "无效的 MAC 地址",
+  "formSecureOnHint": "SecureOn 密码（可选）",
+  "formSecureOnError": "无效的 SecureOn 密码",
   "formPortLabel": "Wake on LAN 端口",
   "formPortHint": "端口",
   "formPortError": "无效",
@@ -142,6 +154,7 @@
   "formErrorMessageName": "设备名称为空",
   "formErrorMessageIp": "无效的 IP 地址或主机名",
   "formErrorMessageMac": "无效的 MAC 地址",
+  "formErrorMessageSecureOn": "无效的 SecureOn 密码",
   "formErrorMessagePort": "无效的端口",
   "formErrorMessageType": "未选择设备类型",
   "formDeleteAlertTitle": "删除设备",
@@ -167,6 +180,8 @@
   "settingsThemeSelectorSystem": "跟随系统",
   "settingsSystemColorsText": "使用系统颜色",
   "settingsDiscoveryTitle": "设备发现",
+  "settingsWallpaperColors": "使用壁纸颜色",
+  "settingsWallpaperColorsDescription": "让应用颜色与壁纸保持一致（Android 12 及更高版本）。关闭后使用默认颜色。",
   "settingsThoroughDiscovery": "全面发现",
   "settingsThoroughDiscoveryDescription": "同时使用 ICMP 发现设备。发现过程可能需要更长时间。",
   "settingsAppDataTitle": "应用数据",

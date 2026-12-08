@@ -37,9 +37,11 @@ abstract class ModularBottomFormPage extends StatefulWidget {
   // Rich Text Controllers needed, so delimiter symbols are colored differently
   late final RichTextController controllerIp; //= TextEditingController();
   late final RichTextController controllerMac; //= TextEditingController();
+  late final RichTextController controllerSecureOn;
 
   final formKeyIp = GlobalKey<FormState>();
   final formKeyMac = GlobalKey<FormState>();
+  final formKeySecureOn = GlobalKey<FormState>();
   final formKeyName = GlobalKey<FormState>();
   final formKeyPort = GlobalKey<FormState>();
 
@@ -52,6 +54,9 @@ abstract class ModularBottomFormPage extends StatefulWidget {
     final wolPort = int.tryParse(controllerPort.text);
     final deviceType = controllerIcon.text.isEmpty ? null : controllerIcon.text;
     final macAddress = normalizeMacAddress(controllerMac.text);
+    final secureOn = controllerSecureOn.text.isEmpty
+        ? null
+        : normalizeMacAddress(controllerSecureOn.text);
     if (device is StorageDevice) {
       final storageDevice = device as StorageDevice;
       return StorageDevice(
@@ -62,7 +67,8 @@ abstract class ModularBottomFormPage extends StatefulWidget {
           modified: DateTime.now(),
           wolPort: wolPort,
           isOnline: storageDevice.isOnline,
-          deviceType: deviceType);
+          deviceType: deviceType,
+          secureOnPassword: secureOn);
     } else {
       return NetworkDevice(
         hostName: controllerName.text,
@@ -70,6 +76,7 @@ abstract class ModularBottomFormPage extends StatefulWidget {
         macAddress: macAddress,
         wolPort: wolPort,
         deviceType: deviceType,
+        secureOnPassword: secureOn,
       );
     }
   }
@@ -128,10 +135,16 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
       patternMatchMap: AppConstants().macPattern,
     );
 
+    widget.controllerSecureOn = RichTextController(
+      onMatch: (List<String> match) {},
+      patternMatchMap: AppConstants().macPattern,
+    );
+
     // initialize the text controllers
     widget.controllerName.text = widget.device.hostName;
     widget.controllerIp.text = widget.device.ipAddress;
     widget.controllerMac.text = widget.device.macAddress;
+    widget.controllerSecureOn.text = widget.device.secureOnPassword ?? '';
 
     // initialize the port text controller and the chip selector. AppConstants().chipsWolPorts
     // New devices start on the standard WOL port 9.
@@ -208,6 +221,17 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
                 validator: createValidator(AppConstants.macValidationRegex,
                     AppLocalizations.of(context)!.formMacError),
                 inputFormatters: [MACAddressFormatter()]),
+            getCustomTextFormField(
+                label: AppLocalizations.of(context)!.formSecureOnHint,
+                formKey: widget.formKeySecureOn,
+                controller: widget.controllerSecureOn,
+                validator: (value) =>
+                    value == null || value.isEmpty
+                        ? null
+                        : createValidator(AppConstants.secureOnValidationRegex,
+                            AppLocalizations.of(context)!.formSecureOnError)(
+                            value),
+                inputFormatters: [MACAddressFormatter()]),
             const SizedBox(
               height: 20,
             ),
@@ -253,6 +277,9 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
     }
     if (!widget.formKeyMac.currentState!.validate()) {
       errorMessage.add(AppLocalizations.of(context)!.formErrorMessageMac);
+    }
+    if (!widget.formKeySecureOn.currentState!.validate()) {
+      errorMessage.add(AppLocalizations.of(context)!.formErrorMessageSecureOn);
     }
     if (!widget.formKeyPort.currentState!.validate()) {
       errorMessage.add(AppLocalizations.of(context)!.formErrorMessagePort);
