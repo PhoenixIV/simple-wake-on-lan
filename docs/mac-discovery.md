@@ -27,6 +27,7 @@ All five test devices were discovered by IP address:
 | SNMP | Query each discovered host using read-only SNMP v2c with the `public` community, mapping the IP to an interface and its physical address. | Requires an accessible SNMP agent with that community and appropriate information. |
 
 These approaches were experiments, not reliable general-purpose discovery.
+Based on these results, automatic MAC discovery was not included in the app.
 MAC candidates can belong to a different adapter or be stale; verify the MAC
 against the device's wake-capable adapter. Sleeping devices may not be found
 by an active scan, so their MAC must be recorded while awake or entered
