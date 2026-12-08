@@ -30,6 +30,11 @@
 - Avoid importing a whole fork solely because it is newer: for example,
   lcdss/swol removes iOS support, while other forks contain personal server
   dependencies, app-ID changes or build-only experiments.
+- This repository's `integration` branch is ahead of `main` and contains
+  discovery and device-name improvements alongside test history. It was not
+  merged into this branch without being able to run its tests or verify its
+  behavior on real networks. Its cleaned-up discovery work is a priority for
+  the next iteration.
 - For future targeted ports, lcdss's
   [wake-dialog lifecycle fix](https://github.com/lcdss/swol/commit/5daadda2c)
   is particularly valuable: rebuilding the dialog can otherwise resend
