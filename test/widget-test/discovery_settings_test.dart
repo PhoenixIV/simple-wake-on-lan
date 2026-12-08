@@ -68,7 +68,7 @@ void main() {
     await tester.pumpWidget(settingsApp(locale: const Locale('zh')));
     await tester.pumpAndSettle();
     expect(find.text('全面发现'), findsOneWidget);
-    expect(find.text('同时使用 ICMP 发现设备。发现过程可能需要更长时间。'), findsOneWidget);
+    expect(find.text('同时对每个地址执行 ping，以发现没有开放端口的设备。可以发现更多设备，但扫描会明显更慢。'), findsOneWidget);
     expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
         isFalse);
     await tester.tap(find.byType(SwitchListTile));
