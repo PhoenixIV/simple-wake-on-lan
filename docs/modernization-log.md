@@ -69,7 +69,8 @@
 
 - Merged this repository's integration discovery changes, then added an Android
   ICMP fallback for hosts that do not answer TCP probes, with bounded
-  concurrency, cancellation and visible scan errors. iOS remains TCP-only:
+  concurrency, cancellation and visible scan errors. At this stage iOS remained
+  TCP-only:
   the existing ping plugin creates persistent event-channel listeners per
   probe and cannot safely be used for a cancellable concurrent scan. This
   reduces iOS discovery coverage compared with the original ICMP scan and
@@ -93,12 +94,24 @@
   this simple app. They introduce platform, service or credential-management
   obligations beyond the basic wake workflow.
 - Whether discovery should scan beyond /24 and how best to restore safe iOS
-  ICMP discovery. Directed broadcasts address the reported
+  ICMP discovery (see the subsequent discovery-performance decision below).
+  Directed broadcasts address the reported
   [/23 wake failure](https://github.com/herzhenr/simple-wake-on-lan/issues/9),
   but still need real-network tests.
 - Whether to modernize Flutter and all dependencies together. The lcdss fork
   upgrades aggressively but also drops iOS and changes Android identity and
   minimum version, so its build configuration cannot be adopted unchanged.
+
+## Discovery performance
+
+- Made ICMP fallback an opt-in Thorough discovery setting on Android and iOS,
+  disabled by default. It can find ping-responsive devices missed by TCP, but
+  adds a second scan. Android's fallback now runs in a background isolate;
+  both platforms limit concurrency to 12 and throttle progress updates. The
+  setting does not affect status checks.
+- Replaced the unsafe iOS ping plugin approach with a bounded native ICMP
+  implementation supporting per-probe cancellation and timeouts. Its
+  real-network and permission behavior still needs physical iOS testing.
 
 ## Validation constraints
 

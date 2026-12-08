@@ -6,6 +6,7 @@ import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'bottom_sheet_form.dart';
 import '../../services/data.dart';
+import '../../services/discovery_settings.dart';
 import '../../services/network.dart';
 import '../../services/device_names.dart';
 import '../../services/windows_names.dart';
@@ -16,14 +17,16 @@ class DiscoverPage extends StatefulWidget {
   final Function(List<StorageDevice>, String?) updateDevicesList;
   final List<StorageDevice> devices;
   final Future<String?> Function()? wifiIp;
+  final Future<bool> Function()? thoroughDiscovery;
   final Stream<NetworkDevice> Function(String, void Function(double),
-      void Function(String, Map<int, String>))? scan;
+      void Function(String, Map<int, String>), bool)? scan;
 
   const DiscoverPage(
       {Key? key,
       required this.updateDevicesList,
       required this.devices,
       this.wifiIp,
+      this.thoroughDiscovery,
       this.scan})
       : super(key: key);
 
@@ -93,6 +96,22 @@ class _DiscoverPageState extends State<DiscoverPage> {
       });
       return;
     }
+    bool thorough;
+    try {
+      thorough = await (widget.thoroughDiscovery?.call() ??
+          (Platform.isAndroid || Platform.isIOS
+              ? DiscoverySettings.getThoroughDiscovery()
+              : Future.value(false)));
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _running = false;
+        _scanFailed = true;
+      });
+      debugPrint('Could not read discovery settings: $error');
+      return;
+    }
+    if (!mounted || generation != _generation) return;
     final subnet = ip.substring(0, ip.lastIndexOf('.'));
     setState(() => _subnet = subnet);
     void progress(double value) {
@@ -108,8 +127,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
     await _runMethod(
         'discovery',
-        widget.scan?.call(subnet, progress, onPorts) ??
-            findDevices(subnet, progress, onPortResults: onPorts),
+        widget.scan?.call(subnet, progress, onPorts, thorough) ??
+            findDevices(subnet, progress,
+                onPortResults: onPorts, thorough: thorough),
         generation);
     if (!mounted || generation != _generation) return;
     final hosts = _devices.keys
@@ -257,9 +277,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   children: [
                     if (_scanFailed)
                       Text(AppLocalizations.of(context)!.discoverScanFailed),
-                    if (Platform.isIOS)
-                      Text(AppLocalizations.of(context)!
-                          .discoverIcmpUnavailable),
                     getSubnetInfo(),
                   ],
                 ),

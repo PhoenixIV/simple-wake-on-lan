@@ -24,7 +24,7 @@ void main() {
         devices: const [],
         updateDevicesList: (_, __) {},
         wifiIp: () async => '10.0.0.1',
-        scan: (_, progress, __) {
+        scan: (_, progress, __, ___) {
           final controller =
               StreamController<NetworkDevice>(onCancel: () => cancellations++);
           scans.add(controller);
@@ -66,7 +66,7 @@ void main() {
         devices: const [],
         updateDevicesList: (_, __) {},
         wifiIp: () async => '10.0.0.1',
-        scan: (_, __, ___) => Stream.error(StateError('scan failed')),
+        scan: (_, __, ___, ____) => Stream.error(StateError('scan failed')),
       ),
     ));
     await tester.pumpAndSettle();
@@ -74,5 +74,39 @@ void main() {
         find.text(
             'The network scan failed. Results may be incomplete; try refreshing.'),
         findsOneWidget);
+  });
+
+  testWidgets('each scan uses the current thorough discovery preference',
+      (tester) async {
+    var enabled = false;
+    final selected = <bool>[];
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: DiscoverPage(
+        devices: const [],
+        updateDevicesList: (_, __) {},
+        wifiIp: () async => '10.0.0.1',
+        thoroughDiscovery: () async => enabled,
+        scan: (_, __, ___, thorough) {
+          selected.add(thorough);
+          return StreamController<NetworkDevice>().stream;
+        },
+      ),
+    ));
+    await tester.pump();
+    expect(selected, [false]);
+
+    enabled = true;
+    await tester.drag(find.byType(ListView).first, const Offset(0, 400));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(selected, [false, true]);
+    await tester.pumpWidget(const SizedBox());
   });
 }

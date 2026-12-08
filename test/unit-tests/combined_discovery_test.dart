@@ -10,6 +10,7 @@ void main() {
     final probed = <String>[];
     final progress = <double>[];
     final devices = await findDevices('10.0.0', progress.add,
+        thorough: true,
         hostCount: 3,
         concurrency: 2,
         socketScan: (report) async* {
@@ -57,11 +58,13 @@ void main() {
   test('socket and ICMP failures are reported', () async {
     await expectLater(
         findDevices('10.0.0', (_) {},
+            thorough: true,
             socketScan: (_) => Stream.error(StateError('socket')),
             icmpProbe: (_) => Stream.value(false)),
         emitsError(isA<StateError>()));
     await expectLater(
         findDevices('10.0.0', (_) {},
+            thorough: true,
             hostCount: 1,
             socketScan: (_) => const Stream.empty(),
             icmpProbe: (_) => Stream.error(StateError('icmp'))),
@@ -98,6 +101,7 @@ void main() {
     var count = 0;
     final progress = <double>[];
     final stream = findDevices('10.0.0', progress.add,
+        thorough: true,
         hostCount: 5,
         concurrency: 2,
         socketScan: (_) => const Stream.empty(),
@@ -127,4 +131,51 @@ void main() {
     await subscription.cancel();
     expect(cancelled, isTrue);
   });
+
+  test('default discovery skips the ICMP fallback', () async {
+    var pingCount = 0;
+    final progress = <double>[];
+    final devices = await findDevices('10.0.0', progress.add, hostCount: 2,
+        socketScan: (report) async* {
+      report(1);
+      yield NetworkDevice(ipAddress: '10.0.0.1');
+    }, icmpProbe: (_) {
+      pingCount++;
+      return Stream.value(true);
+    }).toList();
+    expect(devices.map((device) => device.ipAddress), ['10.0.0.1']);
+    expect(pingCount, 0);
+    expect(progress, [1, 1]);
+  });
+
+  test('thorough discovery throttles progress for a full subnet', () async {
+    final progress = <double>[];
+    await findDevices('10.0.0', progress.add,
+        thorough: true,
+        socketScan: (_) => const Stream.empty(),
+        icmpProbe: (_) => Stream.value(false)).drain<void>();
+    expect(progress.length, lessThanOrEqualTo(101));
+    expect(progress.last, 1);
+  });
+
+  test('isolated ICMP scan finds loopback and skips discovered addresses',
+      () async {
+    final progress = <double>[];
+    final devices = await findDevicesByIcmp(
+            '127.0.0', {'127.0.0.2'}, progress.add,
+            hostCount: 2, concurrency: 1)
+        .toList();
+    expect(devices.map((device) => device.ipAddress), ['127.0.0.1']);
+    expect(progress.last, 1);
+  }, skip: !Platform.isLinux || !File('/usr/bin/ping').existsSync());
+
+  test('isolated ICMP scan can be cancelled while starting', () async {
+    final events = <NetworkDevice>[];
+    final subscription =
+        findDevicesByIcmp('127.0.0', {}, (_) {}, hostCount: 2, concurrency: 1)
+            .listen(events.add);
+    await subscription.cancel();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(events, isEmpty);
+  }, skip: !Platform.isLinux || !File('/usr/bin/ping').existsSync());
 }

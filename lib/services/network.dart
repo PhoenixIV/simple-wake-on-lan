@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'dart:io';
 import 'package:wake_on_lan/wake_on_lan.dart';
 import 'data.dart';
@@ -17,9 +18,43 @@ const _socketHostConcurrency = 40;
 const _socketTimeout = Duration(milliseconds: 400);
 // ECONNREFUSED on Linux/Android, macOS/iOS and Windows: host answered with RST
 const _refusedCodes = [111, 61, 10061];
-const _icmpConcurrency = 20;
+const _icmpConcurrency = 12;
 
 typedef ReachabilityProbe = Stream<bool> Function(String address);
+
+const _iosIcmpChannel = MethodChannel('simple_wake_on_lan/icmp');
+int _nextIcmpRequestId = 0;
+
+/// A cancellable native iOS ping; no response is inconclusive.
+Stream<bool> probeIosIcmpHost(String address) {
+  final id = _nextIcmpRequestId++;
+  var cancelled = false;
+  var finished = false;
+  late StreamController<bool> controller;
+  controller = StreamController<bool>(onListen: () async {
+    try {
+      final reachable = await _iosIcmpChannel
+          .invokeMethod<bool>('probe', {'id': id, 'address': address});
+      if (!cancelled) {
+        if (reachable == null) {
+          throw StateError('ICMP probe returned no result');
+        }
+        controller.add(reachable);
+      }
+    } catch (error, stack) {
+      if (!cancelled) controller.addError(error, stack);
+    } finally {
+      finished = true;
+      if (!cancelled) await controller.close();
+    }
+  }, onCancel: () async {
+    cancelled = true;
+    if (!finished) {
+      await _iosIcmpChannel.invokeMethod<void>('cancel', {'id': id});
+    }
+  });
+  return controller.stream;
+}
 
 /// A single, cancellable Android ping. A timeout is inconclusive, not offline.
 Stream<bool> probeIcmpHost(String address) {
@@ -64,8 +99,7 @@ Stream<bool> probeIcmpHost(String address) {
 }
 
 /// Runs the socket scan first, then probes only the remaining addresses.
-/// The ICMP implementation runs on Android; iOS currently lacks a safe
-/// cancellable plugin implementation.
+/// The ICMP implementation is opt-in on Android and iOS.
 Stream<NetworkDevice> findDevices(
   String prefix,
   void Function(double) progress, {
@@ -73,16 +107,21 @@ Stream<NetworkDevice> findDevices(
   Stream<NetworkDevice> Function(void Function(double))? socketScan,
   ReachabilityProbe? icmpProbe,
   Future<String> Function(String)? lookupName,
+  bool thorough = false,
   int hostCount = 254,
   int concurrency = _icmpConcurrency,
 }) {
-  final useIcmp = icmpProbe != null || Platform.isAndroid;
-  final probe = icmpProbe ?? probeIcmpHost;
+  final useIcmp =
+      thorough && (icmpProbe != null || Platform.isAndroid || Platform.isIOS);
+  final probe =
+      icmpProbe ?? (Platform.isIOS ? probeIosIcmpHost : probeIcmpHost);
   final names = lookupName ?? _reverseName;
   final seen = <String>{};
   final active = <StreamSubscription<bool>, Completer<bool>>{};
   StreamSubscription<NetworkDevice>? sockets;
+  StreamSubscription<NetworkDevice>? icmpScan;
   final socketDone = Completer<void>();
+  final icmpDone = Completer<void>();
   var cancelled = false;
   late StreamController<NetworkDevice> controller;
 
@@ -102,44 +141,66 @@ Stream<NetworkDevice> findDevices(
       await socketDone.future;
       if (cancelled) return;
       if (useIcmp) {
-        var index = 1;
-        var completed = 0;
-        Future<void> worker() async {
-          while (!cancelled && index <= hostCount) {
-            final address = '$prefix.${index++}';
-            if (!seen.contains(address)) {
-              final result = Completer<bool>();
-              late StreamSubscription<bool> subscription;
-              subscription = probe(address).listen((value) {
-                if (!result.isCompleted) result.complete(value);
-              }, onError: (Object error, StackTrace stack) {
-                if (!result.isCompleted) result.completeError(error, stack);
-              }, onDone: () {
-                if (!result.isCompleted) result.complete(false);
-              });
-              active[subscription] = result;
-              bool reachable;
-              try {
-                reachable = await result.future;
-              } finally {
-                active.remove(subscription);
-                await subscription.cancel();
+        if (icmpProbe == null && Platform.isAndroid) {
+          icmpScan = findDevicesByIcmp(prefix, seen, (value) {
+            if (!cancelled) progress(.5 + value * .5);
+          }, hostCount: hostCount, concurrency: concurrency)
+              .listen((device) {
+            if (!cancelled) controller.add(device);
+          }, onError: (Object error, StackTrace stack) {
+            if (!icmpDone.isCompleted) icmpDone.completeError(error, stack);
+          }, onDone: () {
+            if (!icmpDone.isCompleted) icmpDone.complete();
+          }, cancelOnError: true);
+          await icmpDone.future;
+        } else {
+          var index = 1;
+          var completed = 0;
+          var lastPercent = 0;
+          Future<void> worker() async {
+            while (!cancelled && index <= hostCount) {
+              final address = '$prefix.${index++}';
+              if (!seen.contains(address)) {
+                final result = Completer<bool>();
+                late StreamSubscription<bool> subscription;
+                subscription = probe(address).listen((value) {
+                  if (!result.isCompleted) result.complete(value);
+                }, onError: (Object error, StackTrace stack) {
+                  if (!result.isCompleted) result.completeError(error, stack);
+                }, onDone: () {
+                  if (!result.isCompleted) result.complete(false);
+                });
+                active[subscription] = result;
+                bool reachable;
+                try {
+                  reachable = await result.future;
+                } finally {
+                  active.remove(subscription);
+                  await subscription.cancel();
+                }
+                if (cancelled) return;
+                if (reachable && seen.add(address)) {
+                  final name = await names(address);
+                  if (!cancelled) {
+                    controller
+                        .add(NetworkDevice(ipAddress: address, hostName: name));
+                  }
+                }
               }
-              if (cancelled) return;
-              if (reachable && seen.add(address)) {
-                final name = await names(address);
-                if (!cancelled) {
-                  controller
-                      .add(NetworkDevice(ipAddress: address, hostName: name));
+              if (!cancelled) {
+                completed++;
+                final percent = completed * 100 ~/ hostCount;
+                if (percent != lastPercent) {
+                  lastPercent = percent;
+                  progress(.5 + .5 * completed / hostCount);
                 }
               }
             }
-            if (!cancelled) progress(.5 + .5 * ++completed / hostCount);
           }
-        }
 
-        await Future.wait(List.generate(concurrency, (_) => worker()),
-            eagerError: true);
+          await Future.wait(List.generate(concurrency, (_) => worker()),
+              eagerError: true);
+        }
       }
       if (!cancelled) progress(1);
     } catch (error, stack) {
@@ -159,16 +220,110 @@ Stream<NetworkDevice> findDevices(
 
   controller = StreamController<NetworkDevice>(
       onListen: run,
-      onCancel: () {
+      onCancel: () async {
         cancelled = true;
-        sockets?.cancel();
         if (!socketDone.isCompleted) socketDone.complete();
+        if (!icmpDone.isCompleted) icmpDone.complete();
+        final cancellations = <Future<void>>[];
+        if (sockets != null) cancellations.add(sockets!.cancel());
+        if (icmpScan != null) cancellations.add(icmpScan!.cancel());
         for (final entry in active.entries.toList()) {
           if (!entry.value.isCompleted) entry.value.complete(false);
-          entry.key.cancel();
+          cancellations.add(entry.key.cancel());
         }
+        await Future.wait(cancellations);
       });
   return controller.stream;
+}
+
+/// Runs Android's process-based fallback off the UI isolate.
+@visibleForTesting
+Stream<NetworkDevice> findDevicesByIcmp(
+    String prefix, Set<String> seen, void Function(double) progress,
+    {int hostCount = 254, int concurrency = _icmpConcurrency}) {
+  final messages = ReceivePort();
+  SendPort? control;
+  var cancelled = false;
+  late StreamController<NetworkDevice> controller;
+  controller = StreamController<NetworkDevice>(onListen: () async {
+    messages.listen((message) {
+      if (message is SendPort) {
+        control = message;
+        if (cancelled) {
+          control!.send(null);
+          messages.close();
+        }
+      } else if (cancelled) {
+        return;
+      } else if (message is double) {
+        progress(message);
+      } else if (message is List && message.length == 2) {
+        controller.addError(StateError('ICMP scan failed: ${message[0]}'),
+            StackTrace.fromString(message[1]));
+        messages.close();
+        controller.close();
+      } else if (message is List) {
+        controller
+            .add(NetworkDevice(ipAddress: message[0], hostName: message[1]));
+      } else {
+        messages.close();
+        controller.close();
+      }
+    });
+    try {
+      await Isolate.spawn(
+        _scanSubnetIcmp,
+        [messages.sendPort, prefix, seen.toList(), hostCount, concurrency],
+        onError: messages.sendPort,
+      );
+    } on Object catch (error, stack) {
+      messages.close();
+      if (!cancelled) {
+        controller.addError(error, stack);
+        await controller.close();
+      }
+    }
+  }, onCancel: () {
+    cancelled = true;
+    if (control != null) {
+      control!.send(null);
+      messages.close();
+    }
+  });
+  return controller.stream;
+}
+
+void _scanSubnetIcmp(List<Object?> args) {
+  final output = args[0] as SendPort;
+  final prefix = args[1] as String;
+  final seen = (args[2] as List).cast<String>().toSet();
+  final hostCount = args[3] as int;
+  final concurrency = args[4] as int;
+  final control = ReceivePort();
+  output.send(control.sendPort);
+  late StreamSubscription<NetworkDevice> scan;
+  scan = findDevices(prefix, (value) {
+    output.send((value - .5) * 2);
+  },
+      thorough: true,
+      hostCount: hostCount,
+      concurrency: concurrency,
+      socketScan: (_) => const Stream.empty(),
+      icmpProbe: (address) => seen.contains(address)
+          ? Stream.value(false)
+          : probeIcmpHost(address)).listen((device) {
+    output.send([device.ipAddress, device.hostName, true]);
+  }, onError: (Object error, StackTrace stack) {
+    output.send([error.toString(), stack.toString()]);
+    control.close();
+  }, onDone: () {
+    output.send(null);
+    control.close();
+  }, cancelOnError: true);
+  control.listen((_) async {
+    await scan.cancel();
+    control.close();
+  });
 }
 
 Future<String> _reverseName(String address) async {

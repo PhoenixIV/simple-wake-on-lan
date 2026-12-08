@@ -1,9 +1,11 @@
 // import 'package:adaptive_theme/adaptive_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'dart:io';
 import '../../services/database.dart';
 import '../../services/data.dart';
+import '../../services/discovery_settings.dart';
 import '../../widgets/chip_cards.dart';
 import '../../widgets/layout_elements.dart';
 import '../../widgets/universal_ui_components.dart';
@@ -22,8 +24,48 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   int? themeValue = 1;
   bool colors = true;
+  bool? thoroughDiscovery;
+  bool savingThoroughDiscovery = false;
 
   DeviceStorage deviceStorage = DeviceStorage();
+
+  bool get supportsThoroughDiscovery =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  @override
+  void initState() {
+    super.initState();
+    if (supportsThoroughDiscovery) {
+      loadThoroughDiscovery();
+    }
+  }
+
+  Future<void> loadThoroughDiscovery() async {
+    try {
+      final value = await DiscoverySettings.getThoroughDiscovery();
+      if (mounted) setState(() => thoroughDiscovery = value);
+    } catch (_) {
+      if (mounted) {
+        showDataError(AppLocalizations.of(context)!.settingsDataReadErrorText);
+      }
+    }
+  }
+
+  Future<void> updateThoroughDiscovery(bool value) async {
+    setState(() => savingThoroughDiscovery = true);
+    try {
+      final saved = await DiscoverySettings.setThoroughDiscovery(value);
+      if (!saved) throw StateError('Could not save setting');
+      if (mounted) setState(() => thoroughDiscovery = value);
+    } catch (_) {
+      if (mounted) {
+        showDataError(AppLocalizations.of(context)!.settingsDataWriteErrorText);
+      }
+    } finally {
+      if (mounted) setState(() => savingThoroughDiscovery = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +103,24 @@ class _SettingsPageState extends State<SettingsPage> {
               //     ))
             ],
           ),
+          if (supportsThoroughDiscovery)
+            TextTitle(
+              title: AppLocalizations.of(context)!.settingsDiscoveryTitle,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                      AppLocalizations.of(context)!.settingsThoroughDiscovery),
+                  subtitle: Text(AppLocalizations.of(context)!
+                      .settingsThoroughDiscoveryDescription),
+                  value: thoroughDiscovery ?? false,
+                  onChanged:
+                      thoroughDiscovery == null || savingThoroughDiscovery
+                          ? null
+                          : updateThoroughDiscovery,
+                ),
+              ],
+            ),
           TextTitle(
               title: AppLocalizations.of(context)!.settingsAppDataTitle,
               children: [
