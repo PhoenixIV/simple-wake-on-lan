@@ -398,11 +398,18 @@ class _DiscoverPageState extends State<DiscoverPage> {
       lines.writeln('MAC cache: available, $count/'
           '${_results['sockets']!.length} MACs, $_arpMs ms');
     }
+    final netbiosMacs = _results['NetBIOS']!
+        .values
+        .where((device) => device.macAddress.isNotEmpty)
+        .length;
+    lines.writeln('NetBIOS MAC candidates: $netbiosMacs/'
+        '${_results['sockets']!.length}');
     lines
-      ..writeln('MACs are cached and may be stale or represent a proxy; '
+      ..writeln('MAC candidates may be stale or identify a different adapter; '
           'verify before use.')
       ..writeln('')
-      ..writeln('IP | socket | NB | mDNS | LLMNR | RPC | name (source) | MAC');
+      ..writeln('IP | socket | NB | mDNS | LLMNR | RPC | name (source) '
+          '| cache MAC | NetBIOS MAC');
     for (final ip in ips) {
       String result(String method) {
         if (_results[method]!.containsKey(ip)) return 'YES';
@@ -416,10 +423,12 @@ class _DiscoverPageState extends State<DiscoverPage> {
       final names = named
           .map((entry) => '${entry.value[ip]!.hostName} (${entry.key})')
           .join(', ');
+      final netbiosMac = _results['NetBIOS']![ip]?.macAddress ?? '';
       lines.writeln('${ip.split('.').last} | ${result("sockets")} | '
           '${result("NetBIOS")} | '
           '${result("mDNS")} | ${result("LLMNR")} | '
-          '${result("Windows RPC")} | $names | ${arp?.addresses[ip] ?? "-"}');
+          '${result("Windows RPC")} | $names | ${arp?.addresses[ip] ?? "-"} '
+          '| ${netbiosMac.isEmpty ? "-" : netbiosMac}');
     }
     lines
       ..writeln('')

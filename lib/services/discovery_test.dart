@@ -245,7 +245,7 @@ Future<List<int>> _readMetadataBytes(HttpClientResponse response) async {
   return bytes;
 }
 
-/// Queries each address for a NetBIOS node status and its unique workstation name.
+/// Queries each address for a NetBIOS node status, name and possible MAC.
 Stream<NetworkDevice> findDevicesByNetbios(String wifiIp, String prefix,
     {int port = 137,
     Iterable<int>? hostSuffixes,
@@ -280,12 +280,15 @@ Stream<NetworkDevice> findDevicesByNetbios(String wifiIp, String prefix,
             final address = datagram.address.address;
             if (!_inSubnet(address, prefix) || datagram.port != port) continue;
             final last = int.parse(address.split('.').last);
-            final name =
+            final status =
                 parseNetbiosStatus(datagram.data, (firstId + last) & 0xffff);
             log?.call(
-                'NetBIOS $address: ${name == null ? "unparsable reply" : 'name="$name"'}');
-            if (name != null) {
-              controller.add(NetworkDevice(ipAddress: address, hostName: name));
+                'NetBIOS $address: ${status == null ? "unparsable reply" : 'name="${status.name}" MAC="${status.macAddress}"'}');
+            if (status != null) {
+              controller.add(NetworkDevice(
+                  ipAddress: address,
+                  hostName: status.name,
+                  macAddress: status.macAddress));
             }
           }
         }, onError: (Object error, StackTrace stack) {
@@ -341,8 +344,15 @@ Stream<NetworkDevice> findDevicesByNetbios(String wifiIp, String prefix,
   return controller.stream;
 }
 
-/// Parses the first unique workstation or server name in an NBSTAT response.
-String? parseNetbiosStatus(List<int> data, int expectedId) {
+class NetbiosStatus {
+  final String name;
+  final String macAddress;
+
+  const NetbiosStatus(this.name, this.macAddress);
+}
+
+/// Parses the name and optional unit ID from an NBSTAT response.
+NetbiosStatus? parseNetbiosStatus(List<int> data, int expectedId) {
   int word(int offset) => (data[offset] << 8) | data[offset + 1];
   if (data.length < 12 ||
       word(0) != expectedId ||
@@ -378,6 +388,7 @@ String? parseNetbiosStatus(List<int> data, int expectedId) {
     if (type == 0x21 && word(end + 2) == 1 && length >= 1) {
       final count = data[start];
       if (1 + count * 18 > length) return null;
+      String? workstationName;
       String? serverName;
       for (var n = 0; n < count; n++) {
         final entry = start + 1 + n * 18;
@@ -388,10 +399,20 @@ String? parseNetbiosStatus(List<int> data, int expectedId) {
             .decode(data.sublist(entry, entry + 15), allowInvalid: true)
             .trim();
         if (name.isEmpty) continue;
-        if (suffix == 0) return name;
+        if (suffix == 0 && workstationName == null) workstationName = name;
         if (suffix == 0x20) serverName = name;
       }
-      return serverName ?? '';
+      final unitId = start + 1 + count * 18;
+      var macAddress = '';
+      if (unitId + 6 <= start + length) {
+        final bytes = data.sublist(unitId, unitId + 6);
+        if ((bytes.first & 1) == 0 && bytes.any((byte) => byte != 0)) {
+          macAddress = bytes
+              .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+              .join(':');
+        }
+      }
+      return NetbiosStatus(workstationName ?? serverName ?? '', macAddress);
     }
     offset = start + length;
   }
