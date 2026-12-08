@@ -96,6 +96,10 @@ The app stores the added devices in a `json` file which can be exported and impo
 - Download from the [App Store](https://apps.apple.com/de/app/)
 
 ## Architecture
+The app icon's vector source is [`assets/icon.svg`](assets/icon.svg).
+`assets/Icon.png` is the raster source for `flutter_launcher_icons`; regenerate
+the platform icons with `flutter pub run flutter_launcher_icons` after updating it.
+
 The app is built using the [Flutter](https://flutter.dev/) framework. It uses the [Material 3](https://m3.material.io) design system from Google.
 
 ## Build
