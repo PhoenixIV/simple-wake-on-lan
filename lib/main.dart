@@ -51,20 +51,20 @@ class MyApp extends StatelessWidget {
           ValueListenableBuilder<Locale?>(
         valueListenable: debugLocale,
         builder: (context, locale, _) => MaterialApp(
-        locale: kDebugMode ? locale : null,
-        onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        theme: light,
-        darkTheme: dark,
-        home: MyHomePage(
-          packageInfo: packageInfo,
-        ),
+          locale: kDebugMode ? locale : null,
+          onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: light,
+          darkTheme: dark,
+          home: MyHomePage(
+            packageInfo: packageInfo,
+          ),
         ),
       ),
     );
