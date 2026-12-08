@@ -10,6 +10,9 @@ import '../../services/arp_lookup.dart';
 import '../../services/data.dart';
 import '../../services/network.dart';
 import '../../services/discovery_test.dart';
+import '../../services/mac_mdns.dart';
+import '../../services/mac_netlink.dart';
+import '../../services/mac_snmp.dart';
 import '../../services/windows_names.dart';
 import '../../widgets/layout_elements.dart';
 import '../../widgets/universal_ui_components.dart';
@@ -60,8 +63,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
     'mDNS': {},
     'LLMNR': {},
     'Windows RPC': {},
+    'mDNS MAC': {},
+    'SNMP MAC': {},
   };
   final Map<String, String> _socketDetails = {};
+  final Map<String, Set<String>> _macConflicts = {};
   final List<String> _log = [];
   final Stopwatch _clock = Stopwatch();
 
@@ -76,6 +82,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
   final Set<String> _finished = {};
   ArpLookupResult? _arp;
   int? _arpMs;
+  ArpLookupResult? _netlink;
+  int? _netlinkMs;
   String _phase = 'starting';
   bool _running = false;
   final ValueNotifier<double> _progress = ValueNotifier<double>(0.0);
@@ -90,7 +98,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
       _finished.clear();
       _arp = null;
       _arpMs = null;
+      _netlink = null;
+      _netlinkMs = null;
       _socketDetails.clear();
+      _macConflicts.clear();
       _log.clear();
       _clock
         ..reset()
@@ -130,21 +141,14 @@ class _DiscoverPageState extends State<DiscoverPage> {
         findDevicesBySockets(subnet, progress,
             onDetail: (address, detail) => _socketDetails[address] = detail));
     if (!mounted) return;
-    setState(() => _phase = 'MAC lookup');
-    final arpWatch = Stopwatch()..start();
-    final arp = await readArpTable();
-    if (!mounted) return;
-    setState(() {
-      _arp = arp;
-      _arpMs = arpWatch.elapsedMilliseconds;
-    });
-    _addLog('MAC cache ${arp.status} in $_arpMs ms');
     final hosts = _results['sockets']!
         .keys
         .map((address) => int.parse(address.split('.').last))
         .toList();
-    if (hosts.isNotEmpty) {
-      await Future.wait([
+    setState(() => _phase = 'name and MAC lookups');
+    await Future.wait([
+      _readCaches(),
+      if (hosts.isNotEmpty) ...[
         _runMethod(
             'NetBIOS',
             findDevicesByNetbios(ip, subnet,
@@ -158,8 +162,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
             findDevicesByUnicastPtr(ip, subnet,
                 port: 5355, label: 'LLMNR', hostSuffixes: hosts, log: _addLog)),
         _runMethod('Windows RPC', _windowsNames()),
-      ]);
-    }
+        _runMethod('mDNS MAC', findMdnsMacs(ip, log: _addLog)),
+        _runMethod('SNMP MAC',
+            findSnmpMacs(ip, _results['sockets']!.keys, log: _addLog)),
+      ]
+    ]);
     if (!mounted) return;
     setState(() {
       _phase = 'done';
@@ -167,11 +174,33 @@ class _DiscoverPageState extends State<DiscoverPage> {
     });
   }
 
+  Future<void> _readCaches() async {
+    Future<void> read(String name, Future<ArpLookupResult> Function() lookup,
+        void Function(ArpLookupResult, int) update) async {
+      final watch = Stopwatch()..start();
+      final result = await lookup();
+      if (!mounted) return;
+      setState(() => update(result, watch.elapsedMilliseconds));
+      _addLog('$name ${result.status} in ${watch.elapsedMilliseconds} ms');
+    }
+
+    await Future.wait([
+      read('MAC cache', readArpTable, (result, ms) {
+        _arp = result;
+        _arpMs = ms;
+      }),
+      read('Netlink MAC', readNetlinkNeighbors, (result, ms) {
+        _netlink = result;
+        _netlinkMs = ms;
+      }),
+    ]);
+  }
+
   Future<void> _runMethod(String method, Stream<NetworkDevice> stream) async {
     if (method == 'sockets') {
       setState(() => _phase = method);
     } else {
-      setState(() => _phase = 'name lookups');
+      setState(() => _phase = 'name and MAC lookups');
     }
     _addLog('$method started');
     _progress.value = 0;
@@ -186,8 +215,24 @@ class _DiscoverPageState extends State<DiscoverPage> {
       }
       setState(() {
         final previous = _results[method]![device.ipAddress];
-        if (previous == null || device.hostName.isNotEmpty) {
+        if (previous != null &&
+            previous.macAddress.isNotEmpty &&
+            device.macAddress.isNotEmpty &&
+            previous.macAddress != device.macAddress) {
+          _macConflicts.putIfAbsent(method, () => {}).add(device.ipAddress);
+        }
+        if (previous == null) {
           _results[method]![device.ipAddress] = device;
+        } else {
+          _results[method]![device.ipAddress] = NetworkDevice(
+            ipAddress: device.ipAddress,
+            hostName: device.hostName.isNotEmpty
+                ? device.hostName
+                : previous.hostName,
+            macAddress: previous.macAddress.isNotEmpty
+                ? previous.macAddress
+                : device.macAddress,
+          );
         }
       });
     }, onError: (Object error, StackTrace stack) {
@@ -246,7 +291,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
         if (existing != null &&
             existing.hostName.isEmpty &&
             device.hostName.isNotEmpty) {
-          merged[device.ipAddress] = device;
+          merged[device.ipAddress] = NetworkDevice(
+              ipAddress: existing.ipAddress,
+              hostName: device.hostName,
+              macAddress: existing.macAddress);
         }
       }
     }
@@ -311,7 +359,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
               child: ValueListenableBuilder<double>(
                   valueListenable: _progress,
                   builder: (context, value, _) => LinearProgressIndicator(
-                      value: _phase == 'name lookups' ? null : value))),
+                      value: _phase == 'name and MAC lookups' ? null : value))),
           Expanded(
             child: ListView(
               padding: AppConstants.screenPaddingScrollView,
@@ -404,12 +452,23 @@ class _DiscoverPageState extends State<DiscoverPage> {
         .length;
     lines.writeln('NetBIOS MAC candidates: $netbiosMacs/'
         '${_results['sockets']!.length}');
+    final netlink = _netlink;
+    if (netlink == null) {
+      lines.writeln('Netlink MAC: pending');
+    } else if (netlink.status != 'available') {
+      lines.writeln('Netlink MAC: ${netlink.status}, $_netlinkMs ms');
+    } else {
+      final count =
+          _results['sockets']!.keys.where(netlink.addresses.containsKey).length;
+      lines.writeln('Netlink MAC: available, $count/'
+          '${_results['sockets']!.length} MACs, $_netlinkMs ms');
+    }
     lines
       ..writeln('MAC candidates may be stale or identify a different adapter; '
           'verify before use.')
       ..writeln('')
       ..writeln('IP | socket | NB | mDNS | LLMNR | RPC | name (source) '
-          '| cache MAC | NetBIOS MAC');
+          '| cache MAC | NetBIOS MAC | mDNS MAC | SNMP MAC | Netlink MAC');
     for (final ip in ips) {
       String result(String method) {
         if (_results[method]!.containsKey(ip)) return 'YES';
@@ -423,12 +482,18 @@ class _DiscoverPageState extends State<DiscoverPage> {
       final names = named
           .map((entry) => '${entry.value[ip]!.hostName} (${entry.key})')
           .join(', ');
-      final netbiosMac = _results['NetBIOS']![ip]?.macAddress ?? '';
+      String mac(String method) {
+        if (_macConflicts[method]?.contains(ip) == true) return 'conflict';
+        final value = _results[method]![ip]?.macAddress ?? '';
+        return value.isEmpty ? '-' : value;
+      }
+
       lines.writeln('${ip.split('.').last} | ${result("sockets")} | '
           '${result("NetBIOS")} | '
           '${result("mDNS")} | ${result("LLMNR")} | '
           '${result("Windows RPC")} | $names | ${arp?.addresses[ip] ?? "-"} '
-          '| ${netbiosMac.isEmpty ? "-" : netbiosMac}');
+          '| ${mac("NetBIOS")} | ${mac("mDNS MAC")} '
+          '| ${mac("SNMP MAC")} | ${netlink?.status == "available" ? netlink?.addresses[ip] ?? "-" : "-"}');
     }
     lines
       ..writeln('')
