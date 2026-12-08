@@ -35,3 +35,6 @@ jobs:
 
       - name: Analyze project source
         run: dart analyze --fatal-infos
+
+      - name: Test discovery protocols
+        run: flutter test test/unit-tests/discovery_test.dart

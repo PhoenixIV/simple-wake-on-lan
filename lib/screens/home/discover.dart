@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
@@ -6,6 +7,7 @@ import 'package:simple_wake_on_lan/constants.dart';
 import 'bottom_sheet_form.dart';
 import '../../services/data.dart';
 import '../../services/network.dart';
+import '../../services/discovery_test.dart';
 import '../../widgets/layout_elements.dart';
 import '../../widgets/universal_ui_components.dart';
 
@@ -33,97 +35,143 @@ class _DiscoverPageState extends State<DiscoverPage> {
   late Future<String?> _subnetFuture;
 
   Future<String?> initSubnet() async {
-    String? subnet = await NetworkInfo()
-        .getWifiIP()
-        .then((value) => value?.substring(0, value.lastIndexOf('.')));
+    final ip = await NetworkInfo().getWifiIP();
+    final address = ip == null ? null : InternetAddress.tryParse(ip);
+    final subnet = address?.type == InternetAddressType.IPv4
+        ? ip!.substring(0, ip.lastIndexOf('.'))
+        : null;
 
-    if (!mounted) return subnet;
+    if (!mounted) return ip;
 
     setState(() {
       _subnet = subnet;
     });
-    return subnet;
+    return subnet == null ? null : ip;
   }
 
-  // variables for discovering network devices and showing the progress in the ui
   StreamSubscription<NetworkDevice>? _subscription;
-  final List<NetworkDevice> _devices = [];
-  // TEST: benchmark results ping vs. sockets
-  final List<NetworkDevice> _socketDevices = [];
-  String _phase = '';
-  int? _pingMs;
-  int? _socketMs;
-  // only the progress bar listens to this, so the page isn't rebuilt per ping
+  Completer<void>? _scanCompletion;
+  final Map<String, Map<String, NetworkDevice>> _results = {
+    'sockets': {},
+    'WS-Discovery': {},
+    'NetBIOS': {},
+    'ping': {},
+  };
+  final Map<String, int> _timings = {};
+  final Map<String, String> _errors = {};
+  final Set<String> _finished = {};
+  String _phase = 'starting';
+  bool _running = false;
   final ValueNotifier<double> _progress = ValueNotifier<double>(0.0);
 
-  // method to discover devices on the network
   Future<void> _deviceDiscovery() async {
     setState(() {
-      _devices.clear();
-      _socketDevices.clear();
-      _pingMs = null;
-      _socketMs = null;
-      _phase = 'ping';
+      for (final results in _results.values) {
+        results.clear();
+      }
+      _timings.clear();
+      _errors.clear();
+      _finished.clear();
+      _phase = 'starting';
+      _running = true;
     });
     _progress.value = 0.0;
-    final pingWatch = Stopwatch()..start();
-
-    final subnet = await _subnetFuture;
-    if (!mounted || subnet == null) return;
-
-    final stream = findDevicesInNetwork(subnet, (progress) {
-      if (!mounted) return;
-      _progress.value = progress;
-    });
-
-    _subscription = stream.listen((device) {
-      if (!mounted) {
-        // Exit the loop if the widget is no longer mounted.
-        _subscription = null;
-        return;
-      }
-      setState(() {
-        _devices.add(device);
-        //_devices.sort();
-        _devices.sort((NetworkDevice a, NetworkDevice b) => -a.compareTo(b));
-      });
-    }, onDone: () {
+    String? ip;
+    try {
+      ip = await _subnetFuture;
+    } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
-        _pingMs = pingWatch.elapsedMilliseconds;
-        _phase = 'socket';
+        _phase = 'network error: $error';
+        _running = false;
       });
-      _socketDiscovery(subnet);
+      return;
+    }
+    if (!mounted) return;
+    if (ip == null) {
+      setState(() {
+        _phase = 'no IPv4 Wi-Fi address';
+        _running = false;
+      });
+      return;
+    }
+    final subnet = ip.substring(0, ip.lastIndexOf('.'));
+    void progress(double value) {
+      if (mounted) _progress.value = value;
+    }
+
+    await _runMethod('sockets', findDevicesBySockets(subnet, progress));
+    if (!mounted) return;
+    if (Platform.isIOS) {
+      setState(() {
+        _errors['WS-Discovery'] = 'skipped: iOS multicast entitlement required';
+        _finished.add('WS-Discovery');
+      });
+    } else {
+      await _runMethod('WS-Discovery', findDevicesByWsDiscovery(ip, subnet));
+    }
+    if (!mounted) return;
+    await _runMethod('NetBIOS', findDevicesByNetbios(ip, subnet));
+    if (!mounted) return;
+    await _runMethod('ping', findDevicesInNetwork(subnet, progress));
+    if (!mounted) return;
+    setState(() {
+      _phase = 'done';
+      _running = false;
     });
   }
 
-  // TEST: runs after the ping scan, same subnet
-  void _socketDiscovery(String subnet) {
-    _progress.value = 0.0;
+  Future<void> _runMethod(String method, Stream<NetworkDevice> stream) async {
+    setState(() => _phase = method);
+    _progress.value = 0;
     final watch = Stopwatch()..start();
-    _subscription = findDevicesBySockets(subnet, (progress) {
-      if (!mounted) return;
-      _progress.value = progress;
-    }).listen((device) {
+    final completion = Completer<void>();
+    _scanCompletion = completion;
+    _subscription = stream.listen((device) {
       if (!mounted) return;
       setState(() {
-        _socketDevices.add(device);
-        _socketDevices
-            .sort((NetworkDevice a, NetworkDevice b) => -a.compareTo(b));
+        final previous = _results[method]![device.ipAddress];
+        if (previous == null || device.hostName.isNotEmpty) {
+          _results[method]![device.ipAddress] = device;
+        }
       });
+    }, onError: (Object error, StackTrace stack) {
+      if (mounted) setState(() => _errors[method] = error.toString());
+      if (!completion.isCompleted) completion.complete();
     }, onDone: () {
-      if (!mounted) return;
+      if (!completion.isCompleted) completion.complete();
+    }, cancelOnError: true);
+    await completion.future;
+    _subscription = null;
+    _scanCompletion = null;
+    if (mounted) {
       setState(() {
-        _socketMs = watch.elapsedMilliseconds;
-        _phase = 'done';
-        _subscription = null;
+        _timings[method] = watch.elapsedMilliseconds;
+        _finished.add(method);
       });
-    });
+    }
+  }
+
+  List<NetworkDevice> get _devices {
+    final merged = <String, NetworkDevice>{};
+    for (final results in _results.values) {
+      for (final device in results.values) {
+        final existing = merged[device.ipAddress];
+        if (existing == null ||
+            (existing.hostName.isEmpty && device.hostName.isNotEmpty)) {
+          merged[device.ipAddress] = device;
+        }
+      }
+    }
+    return merged.values.toList()..sort((a, b) => a.compareTo(b));
   }
 
   @override
   void dispose() {
     _subscription?.cancel();
+    if (_scanCompletion != null && !_scanCompletion!.isCompleted) {
+      _scanCompletion!.complete();
+    }
     _progress.dispose();
     super.dispose();
   }
@@ -151,11 +199,12 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   Widget buildListview() {
+    final devices = _devices;
     return RefreshIndicator(
       // on refresh call network method and update the list
       onRefresh: () async {
         // on refresh should just be called when a scan of the network is done
-        if (_subscription == null) {
+        if (!_running) {
           _subnetFuture = initSubnet();
           _deviceDiscovery();
         }
@@ -163,11 +212,13 @@ class _DiscoverPageState extends State<DiscoverPage> {
       child: Column(
         children: [
           Visibility(
-              visible: _subscription != null,
+              visible: _running,
               child: ValueListenableBuilder<double>(
                   valueListenable: _progress,
-                  builder: (context, value, _) =>
-                      LinearProgressIndicator(value: value))),
+                  builder: (context, value, _) => LinearProgressIndicator(
+                      value: _phase == 'WS-Discovery' || _phase == 'NetBIOS'
+                          ? null
+                          : value))),
           Expanded(
             child: ListView(
               padding: AppConstants.screenPaddingScrollView,
@@ -188,18 +239,18 @@ class _DiscoverPageState extends State<DiscoverPage> {
                     Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        if (_devices.isNotEmpty)
+                        if (devices.isNotEmpty)
                           ListView.builder(
                             physics: const NeverScrollableScrollPhysics(),
                             shrinkWrap: true,
-                            itemCount: _devices.length,
+                            itemCount: devices.length,
                             itemBuilder: (context, index) {
                               String? title, subtitle;
-                              if (_devices[index].hostName != "") {
-                                title = _devices[index].hostName;
-                                subtitle = _devices[index].ipAddress;
+                              if (devices[index].hostName != "") {
+                                title = devices[index].hostName;
+                                subtitle = devices[index].ipAddress;
                               } else {
-                                title = _devices[index].ipAddress;
+                                title = devices[index].ipAddress;
                               }
                               return DeviceCard(
                                 title: title,
@@ -209,8 +260,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
                                     formPage: NetworkDeviceFormPage(
                                         title: AppLocalizations.of(context)!
                                             .discoverAddDeviceAlertTitle,
-                                        device: _devices[index]
-                                            .copyWith(wolPort: 9),
+                                        device:
+                                            devices[index].copyWith(wolPort: 9),
                                         devices: widget.devices,
                                         onSubmitDeviceCallback:
                                             widget.updateDevicesList)),
@@ -230,30 +281,42 @@ class _DiscoverPageState extends State<DiscoverPage> {
     );
   }
 
-  // TEST: per machine comparison of the ping and socket run
   String _testReport() {
-    final ping = {for (final d in _devices) d.ipAddress: d.hostName};
-    final sock = {for (final d in _socketDevices) d.ipAddress: d.hostName};
-    final ips = {...ping.keys, ...sock.keys}.toList()
-      ..sort((a, b) => int.parse(a.split('.').last)
-          .compareTo(int.parse(b.split('.').last)));
-    final both = ips.where((ip) => ping.containsKey(ip) && sock.containsKey(ip));
-    final total = ips.length;
-    String pct(int n) => total == 0 ? '-' : '${n * 100 ~/ total}%';
+    final ips = {for (final results in _results.values) ...results.keys}
+        .toList()
+      ..sort((a, b) =>
+          int.parse(a.split('.').last).compareTo(int.parse(b.split('.').last)));
     final lines = StringBuffer()
-      ..writeln('TEST phase: $_phase (total unique machines: $total)')
-      ..writeln('ping:    ${_pingMs ?? "..."} ms, found ${ping.length} '
-          '(${pct(ping.length)})')
-      ..writeln('sockets: ${_socketMs ?? "..."} ms, found ${sock.length} '
-          '(${pct(sock.length)})')
-      ..writeln('found by both: ${both.length}')
+      ..writeln('TEST phase: $_phase (unique machines: ${ips.length})');
+    for (final method in _results.keys) {
+      lines.writeln('$method: ${_timings[method] ?? "..."} ms, '
+          'found ${_results[method]!.length}'
+          '${_errors.containsKey(method) ? " (${_errors[method]})" : ""}');
+    }
+    if (['sockets', 'WS-Discovery', 'NetBIOS']
+        .every((method) => _timings.containsKey(method))) {
+      lines.writeln('Fast methods sequential total: '
+          '${_timings['sockets']! + _timings['WS-Discovery']! + _timings['NetBIOS']!} ms');
+    }
+    lines
       ..writeln('')
-      ..writeln('IP | ping | sockets | host');
+      ..writeln('IP | socket | WS | NB | ping | name (source)');
     for (final ip in ips) {
-      final host = ping[ip] ?? sock[ip] ?? '';
-      lines.writeln('${ip.split('.').last} | '
-          '${ping.containsKey(ip) ? "YES" : "no"} | '
-          '${sock.containsKey(ip) ? "YES" : "no"} | $host');
+      String result(String method) {
+        if (_results[method]!.containsKey(ip)) return 'YES';
+        if (!_finished.contains(method)) return '...';
+        if (_errors.containsKey(method)) return 'error';
+        return 'no';
+      }
+
+      final named = _results.entries
+          .where((entry) => entry.value[ip]?.hostName.isNotEmpty == true);
+      final names = named
+          .map((entry) => '${entry.value[ip]!.hostName} (${entry.key})')
+          .join(', ');
+      lines.writeln('${ip.split('.').last} | ${result("sockets")} | '
+          '${result("WS-Discovery")} | ${result("NetBIOS")} | '
+          '${result("ping")} | $names');
     }
     return lines.toString();
   }

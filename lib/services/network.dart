@@ -10,8 +10,7 @@ import 'package:wake_on_lan/wake_on_lan.dart';
 import 'data.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 
-// Number of parallel pings. Every ping spawns a process, which can briefly
-// stall the whole app process, so this is kept moderate to avoid UI jank.
+// Limit the number of parallel ping processes.
 const _scanConcurrency = 12;
 
 /// Scans the /24 subnet in a background isolate to keep the UI responsive.
@@ -156,8 +155,7 @@ Stream<NetworkDevice> findDevicesBySockets(
 
 Future<bool> _probe(String address, int port) async {
   try {
-    final socket =
-        await Socket.connect(address, port, timeout: _socketTimeout);
+    final socket = await Socket.connect(address, port, timeout: _socketTimeout);
     socket.destroy();
     return true;
   } on SocketException catch (e) {
