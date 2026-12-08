@@ -25,22 +25,24 @@ class _DiscoverPageState extends State<DiscoverPage> {
   @override
   void initState() {
     super.initState();
-    initSubnet();
+    _subnetFuture = initSubnet();
     _deviceDiscovery();
   }
 
   String? _subnet;
+  late Future<String?> _subnetFuture;
 
-  Future<void> initSubnet() async {
+  Future<String?> initSubnet() async {
     String? subnet = await NetworkInfo()
         .getWifiIP()
         .then((value) => value?.substring(0, value.lastIndexOf('.')));
 
-    if (!mounted) return;
+    if (!mounted) return subnet;
 
     setState(() {
       _subnet = subnet;
     });
+    return subnet;
   }
 
   // variables for discovering network devices and showing the progress in the ui
@@ -55,12 +57,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
       _progress = 0.0;
     });
 
-    // wait until _subnet is initialized
-    while (_subnet == null) {
-      await Future.delayed(const Duration(milliseconds: 100));
-    }
+    final subnet = await _subnetFuture;
+    if (!mounted || subnet == null) return;
 
-    final stream = findDevicesInNetwork(_subnet!, (progress) {
+    final stream = findDevicesInNetwork(subnet, (progress) {
       if (!mounted) {
         // Exit the loop if the widget is no longer mounted.
         return;
@@ -82,6 +82,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
         _devices.sort((NetworkDevice a, NetworkDevice b) => -a.compareTo(b));
       });
     }, onDone: () {
+      if (!mounted) return;
       setState(() {
         _subscription = null;
       });
@@ -90,8 +91,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   @override
   void dispose() {
-    super.dispose();
     _subscription?.cancel();
+    super.dispose();
   }
 
   @override
@@ -122,7 +123,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
       onRefresh: () async {
         // on refresh should just be called when a scan of the network is done
         if (_subscription == null) {
-          initSubnet();
+          _subnetFuture = initSubnet();
           _deviceDiscovery();
         }
       },
