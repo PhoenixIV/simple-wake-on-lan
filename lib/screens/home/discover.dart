@@ -48,6 +48,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
   // variables for discovering network devices and showing the progress in the ui
   StreamSubscription<NetworkDevice>? _subscription;
   final List<NetworkDevice> _devices = [];
+  // TEST: benchmark results ping vs. sockets
+  final List<NetworkDevice> _socketDevices = [];
+  String _phase = '';
+  int? _pingMs;
+  int? _socketMs;
   // only the progress bar listens to this, so the page isn't rebuilt per ping
   final ValueNotifier<double> _progress = ValueNotifier<double>(0.0);
 
@@ -55,8 +60,13 @@ class _DiscoverPageState extends State<DiscoverPage> {
   Future<void> _deviceDiscovery() async {
     setState(() {
       _devices.clear();
+      _socketDevices.clear();
+      _pingMs = null;
+      _socketMs = null;
+      _phase = 'ping';
     });
     _progress.value = 0.0;
+    final pingWatch = Stopwatch()..start();
 
     final subnet = await _subnetFuture;
     if (!mounted || subnet == null) return;
@@ -80,6 +90,32 @@ class _DiscoverPageState extends State<DiscoverPage> {
     }, onDone: () {
       if (!mounted) return;
       setState(() {
+        _pingMs = pingWatch.elapsedMilliseconds;
+        _phase = 'socket';
+      });
+      _socketDiscovery(subnet);
+    });
+  }
+
+  // TEST: runs after the ping scan, same subnet
+  void _socketDiscovery(String subnet) {
+    _progress.value = 0.0;
+    final watch = Stopwatch()..start();
+    _subscription = findDevicesBySockets(subnet, (progress) {
+      if (!mounted) return;
+      _progress.value = progress;
+    }).listen((device) {
+      if (!mounted) return;
+      setState(() {
+        _socketDevices.add(device);
+        _socketDevices
+            .sort((NetworkDevice a, NetworkDevice b) => -a.compareTo(b));
+      });
+    }, onDone: () {
+      if (!mounted) return;
+      setState(() {
+        _socketMs = watch.elapsedMilliseconds;
+        _phase = 'done';
         _subscription = null;
       });
     });
@@ -140,6 +176,14 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   children: [
                     getSubnetInfo(),
                   ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text('TEST phase: $_phase\n'
+                      'ping: ${_pingMs ?? "..."} ms, ${_devices.length} devices\n'
+                      'sockets: ${_socketMs ?? "..."} ms, ${_socketDevices.length} devices\n'
+                      'only ping: ${_devices.map((d) => d.ipAddress).toSet().difference(_socketDevices.map((d) => d.ipAddress).toSet()).join(", ")}\n'
+                      'only sockets: ${_socketDevices.map((d) => d.ipAddress).toSet().difference(_devices.map((d) => d.ipAddress).toSet()).join(", ")}'),
                 ),
                 TextTitle(
                   title:

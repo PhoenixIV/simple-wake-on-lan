@@ -103,6 +103,106 @@ Future<void> _scanSubnet(List<Object?> args) async {
   sendPort.send(null);
 }
 
+// ---- TEST: socket based discovery (no process spawning) ----
+const _socketPorts = [445, 135, 3389, 5357, 80, 22];
+const _socketHostConcurrency = 40;
+const _socketTimeout = Duration(milliseconds: 400);
+// ECONNREFUSED on Linux/Android, macOS/iOS and Windows: host answered with RST
+const _refusedCodes = [111, 61, 10061];
+
+Stream<NetworkDevice> findDevicesBySockets(
+  String networkPrefix,
+  void Function(double) progressCallback,
+) {
+  late final StreamController<NetworkDevice> controller;
+  ReceivePort? receivePort;
+  Isolate? isolate;
+
+  void stop() {
+    receivePort?.close();
+    receivePort = null;
+    isolate?.kill(priority: Isolate.immediate);
+    isolate = null;
+  }
+
+  controller = StreamController<NetworkDevice>(
+    onListen: () async {
+      final port = ReceivePort();
+      receivePort = port;
+      port.listen((message) {
+        if (message is double) {
+          progressCallback(message);
+        } else if (message is List) {
+          controller
+              .add(NetworkDevice(ipAddress: message[0], hostName: message[1]));
+        } else {
+          stop();
+          controller.close();
+        }
+      });
+      final spawned = await Isolate.spawn(
+          _scanSubnetSockets, [port.sendPort, networkPrefix]);
+      if (receivePort == null) {
+        spawned.kill(priority: Isolate.immediate);
+      } else {
+        isolate = spawned;
+      }
+    },
+    onCancel: stop,
+  );
+
+  return controller.stream;
+}
+
+Future<bool> _probe(String address, int port) async {
+  try {
+    final socket =
+        await Socket.connect(address, port, timeout: _socketTimeout);
+    socket.destroy();
+    return true;
+  } on SocketException catch (e) {
+    return _refusedCodes.contains(e.osError?.errorCode);
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<void> _scanSubnetSockets(List<Object?> args) async {
+  final sendPort = args[0] as SendPort;
+  final prefix = args[1] as String;
+  ui.DartPluginRegistrant.ensureInitialized();
+
+  var nextIndex = 1;
+  var done = 0;
+  var lastPercent = 0;
+
+  Future<void> worker() async {
+    while (nextIndex <= 254) {
+      final address = '$prefix.${nextIndex++}';
+      final results =
+          await Future.wait(_socketPorts.map((p) => _probe(address, p)));
+      if (results.any((alive) => alive)) {
+        String host = "";
+        try {
+          host = (await InternetAddress(address).reverse()).host;
+        } on SocketException {
+          host = "";
+        }
+        sendPort.send([address, host]);
+      }
+      final percent = ++done * 100 ~/ 254;
+      if (percent != lastPercent) {
+        lastPercent = percent;
+        sendPort.send(done / 254);
+      }
+    }
+  }
+
+  await Future.wait(List.generate(_socketHostConcurrency, (_) => worker()));
+  sendPort.send(null);
+}
+// ---- END TEST ----
+
 /// sends the magic packet to the [device] that should receive a magic wol package in order to get woken up
 Stream<Message> sendWolPackage(
     {required BuildContext context, required NetworkDevice device}) async* {
