@@ -76,15 +76,21 @@ class IconTextButton extends StatelessWidget {
   final String text;
   final IconData icon;
   final VoidCallback? onPressed;
+  final VoidCallback? onLongPress;
 
   const IconTextButton(
-      {super.key, required this.text, required this.icon, this.onPressed});
+      {super.key,
+      required this.text,
+      required this.icon,
+      this.onPressed,
+      this.onLongPress});
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
       child: FilledButton.tonal(
         onPressed: onPressed,
+        onLongPress: onLongPress,
         child: IntrinsicHeight(
           child: Row(
             mainAxisSize: MainAxisSize.max,

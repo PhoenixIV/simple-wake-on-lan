@@ -200,6 +200,7 @@
   "aboutInfoText": "A simple tool to wake devices in the local network remotely if they are turned off. This app tries to make this process easy for the user.",
   "aboutOpenSourceTitle": "Open Source",
   "aboutOpenSourceCodeButton": "Source Code",
+  "aboutSourceCodeCopied": "Link copied to clipboard",
   "aboutOpenSourceLicenseButton": "Licenses",
   "aboutVersionText": "Version: {version} ({buildNumber})",
   "@aboutVersionText": {

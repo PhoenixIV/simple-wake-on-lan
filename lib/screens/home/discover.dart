@@ -105,6 +105,24 @@ class _DiscoverPageState extends State<DiscoverPage> {
   void initState() {
     super.initState();
     _subnetFuture = initSubnet();
+    // Starting the scan mid push-transition drops frames; wait for it to settle.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final animation = ModalRoute.of(context)?.animation;
+      if (animation == null || animation.isCompleted) {
+        _deviceDiscovery();
+      } else {
+        _routeAnimation = animation..addStatusListener(_startScanWhenSettled);
+      }
+    });
+  }
+
+  Animation<double>? _routeAnimation;
+
+  void _startScanWhenSettled(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    _routeAnimation?.removeStatusListener(_startScanWhenSettled);
+    _routeAnimation = null;
     _deviceDiscovery();
   }
 
@@ -183,7 +201,12 @@ class _DiscoverPageState extends State<DiscoverPage> {
     final subnet = ip.substring(0, ip.lastIndexOf('.'));
     setState(() => _subnet = subnet);
     void progress(double value) {
-      if (mounted && generation == _generation) _progress.value = value;
+      if (!mounted || generation != _generation) return;
+      // Probes finish in bursts; the bar cannot show finer than a percent.
+      final samePercent =
+          (value * 100).floor() == (_progress.value * 100).floor();
+      if (value < 1 && samePercent) return;
+      _progress.value = value;
     }
 
     void onPorts(String address, Map<int, String> results) {
@@ -341,6 +364,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   @override
   void dispose() {
+    _routeAnimation?.removeStatusListener(_startScanWhenSettled);
     _cancelDiscovery();
     _progress.dispose();
     super.dispose();

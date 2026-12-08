@@ -200,6 +200,7 @@
   "aboutInfoText": "一个简单的工具，用于在本地网络中远程唤醒已关机的设备。本应用致力于简化唤醒过程。",
   "aboutOpenSourceTitle": "开源",
   "aboutOpenSourceCodeButton": "源代码",
+  "aboutSourceCodeCopied": "链接已复制到剪贴板",
   "aboutOpenSourceLicenseButton": "许可证",
   "aboutVersionText": "版本：{version}（{buildNumber}）",
   "@aboutVersionText": {

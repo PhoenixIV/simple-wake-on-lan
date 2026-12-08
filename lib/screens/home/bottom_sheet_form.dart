@@ -48,8 +48,8 @@ abstract class ModularBottomFormPage extends StatefulWidget {
 
   /// creates a [NetworkDevice] or [StorageDevice] class out of the currently stored inputs in the TextEditingControllers
   Device get getDevice {
-    final wolPort =
-        controllerPort.text.isEmpty ? null : int.parse(controllerPort.text);
+    // tryParse: "save with errors" can let non-numeric junk through.
+    final wolPort = int.tryParse(controllerPort.text);
     final deviceType = controllerIcon.text.isEmpty ? null : controllerIcon.text;
     final macAddress = normalizeMacAddress(controllerMac.text);
     if (device is StorageDevice) {
@@ -106,6 +106,14 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
   int? indexWolSelector;
   int? indexIconSelector;
 
+  // Errors on the chip selectors only show once a save was attempted.
+  bool _showErrors = false;
+
+  bool get _portTextInvalid =>
+      (_showErrors || widget.controllerPort.text.isNotEmpty) &&
+      !RegExp(AppConstants.portValidationRegex)
+          .hasMatch(widget.controllerPort.text);
+
   @override
   void initState() {
     super.initState();
@@ -126,13 +134,16 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
     widget.controllerMac.text = widget.device.macAddress;
 
     // initialize the port text controller and the chip selector. AppConstants().chipsWolPorts
-    final wolElement = widget.chipWolPorts
-        .where((element) => element.value == widget.device.wolPort);
+    // New devices start on the standard WOL port 9.
+    final initialPort =
+        widget.device.wolPort ?? (widget.device is StorageDevice ? null : 9);
+    final wolElement =
+        widget.chipWolPorts.where((element) => element.value == initialPort);
     if (wolElement.isNotEmpty) {
       indexWolSelector = widget.chipWolPorts.indexOf(wolElement.first);
     }
-    if (widget.device.wolPort != null) {
-      widget.controllerPort.text = widget.device.wolPort.toString();
+    if (initialPort != null) {
+      widget.controllerPort.text = initialPort.toString();
     }
 
     // initialize the icon selector
@@ -231,6 +242,8 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
   /// [onSubmitDeviceCallback] the callback function that is called when the user decides to save the device
   void validateFormFields({Function()? onSubmitDeviceCallback}) {
     List<String> errorMessage = [];
+
+    setState(() => _showErrors = true);
 
     if (!widget.formKeyName.currentState!.validate()) {
       errorMessage.add(AppLocalizations.of(context)!.formErrorMessageName);
@@ -364,13 +377,14 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
   /// * [label] the label of the text form field
   /// * [controller] the TextEditingController of the text form field
   /// * [validator] a validator function which can be created with [createValidator]
-  /// * [onSaved] the onSaved function called when the form is saved
+  /// * [onChanged] called with the new text on every edit
   Widget getCustomTextFormField(
       {String? label,
       required TextEditingController controller,
       required GlobalKey<FormState> formKey,
       String? Function(String?)? validator,
-      String? Function(String?)? onSaved,
+      void Function(String)? onChanged,
+      TextInputType? keyboardType,
       List<TextInputFormatter>? inputFormatters}) {
     return Padding(
       padding: const EdgeInsets.only(top: 20.0),
@@ -378,10 +392,12 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
         key: formKey,
         child: TextFormField(
           inputFormatters: inputFormatters,
-          autovalidateMode: AutovalidateMode.always,
+          keyboardType: keyboardType,
+          // Not `always`: that painted every field red before any input.
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           validator: validator,
           controller: controller,
-          onSaved: onSaved,
+          onChanged: onChanged,
           cursorColor: Theme.of(context).colorScheme.primaryContainer,
           decoration: InputDecoration(
             isDense: true,
@@ -425,7 +441,7 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
                           ],
                         ),
                       ),
-                      side: widget.formKeyPort.currentState?.validate() == false
+                      side: _portTextInvalid
                           ? BorderSide(
                               color: Theme.of(context).colorScheme.error,
                             )
@@ -451,20 +467,15 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
             label: AppLocalizations.of(context)!.formPortHint,
             formKey: widget.formKeyPort,
             controller: widget.controllerPort,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             validator: createValidator(AppConstants.portValidationRegex,
                 AppLocalizations.of(context)!.formPortError),
-            onSaved: (String? value) {
-              // TODO ugly
-              setState(() {
-                if (value == '9') {
-                  indexWolSelector = 1;
-                } else if (value == '7') {
-                  indexWolSelector = 0;
-                } else {
-                  indexWolSelector = null;
-                }
-              });
-              return null;
+            // Keep the chips in step with what is typed.
+            onChanged: (String value) {
+              final match = chipsWolPorts
+                  .indexWhere((chip) => chip.value.toString() == value);
+              setState(() => indexWolSelector = match == -1 ? null : match);
             },
           ),
         ),
@@ -508,7 +519,7 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
                           ],
                         ),
                       ),
-                      side: indexIconSelector == null
+                      side: _showErrors && indexIconSelector == null
                           ? BorderSide(
                               color: Theme.of(context).colorScheme.error,
                             )
@@ -531,7 +542,7 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
           ),
         ),
         // error text
-        if (indexIconSelector == null)
+        if (_showErrors && indexIconSelector == null)
           Padding(
             padding: const EdgeInsets.only(left: 12.0),
             child: Text(

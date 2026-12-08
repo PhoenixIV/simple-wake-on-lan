@@ -24,9 +24,24 @@ class _AboutPageState extends State<AboutPage> {
   final Uri _url = Uri.parse(AppConstants.sourceCodeLink);
 
   Future<void> _launchUrl(Uri url) async {
-    if (!await launchUrl(url)) {
-      log('Could not launch $url');
+    // The old Android default (in-app WebView) has no address bar to copy
+    // from; the system browser does.
+    try {
+      if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
+        log('Could not launch $url');
+      }
+    } on PlatformException catch (error) {
+      log('Could not launch $url: ${error.message}');
     }
+  }
+
+  Future<void> _copyUrl(Uri url) async {
+    await Clipboard.setData(ClipboardData(text: url.toString()));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+          content: Text(AppLocalizations.of(context)!.aboutSourceCodeCopied)));
   }
 
   String? _wifiAddress;
@@ -153,6 +168,7 @@ class _AboutPageState extends State<AboutPage> {
                     onPressed: () async {
                       await _launchUrl(_url);
                     },
+                    onLongPress: () => _copyUrl(_url),
                   ),
                   IconTextButton(
                     text: AppLocalizations.of(context)!
