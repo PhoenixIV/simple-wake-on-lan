@@ -10,7 +10,7 @@ The experimental discovery build was tested on Android 17 on one network.
 It did not discover any MAC addresses. This does not establish that the same
 methods fail on every device or network.
 
-The test network contained five devices:
+All five test devices were discovered by IP address:
 
 - A Windows 11 computer
 - An Android 17 smartphone
