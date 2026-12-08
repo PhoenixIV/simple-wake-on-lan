@@ -111,8 +111,9 @@ const _refusedCodes = [111, 61, 10061];
 
 Stream<NetworkDevice> findDevicesBySockets(
   String networkPrefix,
-  void Function(double) progressCallback,
-) {
+  void Function(double) progressCallback, {
+  void Function(String ip, String detail)? onDetail,
+}) {
   late final StreamController<NetworkDevice> controller;
   ReceivePort? receivePort;
   Isolate? isolate;
@@ -132,6 +133,7 @@ Stream<NetworkDevice> findDevicesBySockets(
         if (message is double) {
           progressCallback(message);
         } else if (message is List) {
+          onDetail?.call(message[0], message[2]);
           controller
               .add(NetworkDevice(ipAddress: message[0], hostName: message[1]));
         } else {
@@ -153,15 +155,18 @@ Stream<NetworkDevice> findDevicesBySockets(
   return controller.stream;
 }
 
-Future<bool> _probe(String address, int port) async {
+/// Returns "open", "refused" (host answered with RST), "timeout" or "error <code>".
+Future<String> _probe(String address, int port) async {
   try {
     final socket = await Socket.connect(address, port, timeout: _socketTimeout);
     socket.destroy();
-    return true;
+    return 'open';
   } on SocketException catch (e) {
-    return _refusedCodes.contains(e.osError?.errorCode);
-  } catch (_) {
-    return false;
+    final code = e.osError?.errorCode;
+    if (_refusedCodes.contains(code)) return 'refused';
+    return code == null ? 'timeout' : 'error $code';
+  } catch (e) {
+    return 'error ${e.runtimeType}';
   }
 }
 
@@ -179,14 +184,20 @@ Future<void> _scanSubnetSockets(List<Object?> args) async {
       final address = '$prefix.${nextIndex++}';
       final results =
           await Future.wait(_socketPorts.map((p) => _probe(address, p)));
-      if (results.any((alive) => alive)) {
+      if (results.any((r) => r == 'open' || r == 'refused')) {
         String host = "";
+        String dns;
         try {
           host = (await InternetAddress(address).reverse()).host;
-        } on SocketException {
-          host = "";
+          dns = 'reverse DNS: $host';
+        } on SocketException catch (e) {
+          dns = 'reverse DNS failed: ${e.message}';
         }
-        sendPort.send([address, host]);
+        final ports = [
+          for (var i = 0; i < _socketPorts.length; i++)
+            '${_socketPorts[i]}=${results[i]}'
+        ].join(' ');
+        sendPort.send([address, host, '$ports; $dns']);
       }
       final percent = ++done * 100 ~/ 254;
       if (percent != lastPercent) {

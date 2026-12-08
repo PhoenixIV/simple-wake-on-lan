@@ -191,4 +191,46 @@ void main() {
           parseNetbiosStatus(reply.sublist(0, reply.length - 1), 123), isNull);
     });
   });
+
+  group('unicast PTR (mDNS/LLMNR)', () {
+    test('builds a reverse query and parses a compressed answer', () {
+      final query = buildPtrQuery('192.168.1', 7);
+      expect(query.sublist(0, 2), [0, 7]);
+      expect(ascii.decode(query.sublist(13, 14)), '7');
+
+      final reply = [
+        0,
+        7,
+        0x84,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        ...query.sublist(12, query.length - 4),
+        0,
+        12,
+        0,
+        1,
+        0,
+        0,
+        0,
+        120,
+        0,
+        14,
+        7,
+        ...ascii.encode('DESKTOP'),
+        5,
+        ...ascii.encode('local'),
+        0,
+      ];
+      expect(parsePtrReply(reply, 7), 'DESKTOP');
+      expect(parsePtrReply(reply, 8), isNull);
+      expect(parsePtrReply(reply.sublist(0, reply.length - 3), 7), isNull);
+    });
+  });
 }
