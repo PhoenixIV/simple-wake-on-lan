@@ -1,0 +1,204 @@
+{
+  "@PAGES": {},
+  "appTitle": "简易WoL",
+  "homePageTitle": "简易WoL",
+  "homePageLabel": "主页",
+  "settingsPageTitle": "设置",
+  "settingsPageLabel": "设置",
+  "aboutPageTitle": "关于",
+  "aboutPageLabel": "关于",
+  "@GENERAL": {},
+  "cancel": "取消",
+  "confirm": "确认",
+  "done": "完成",
+  "ok": "确定",
+  "back": "返回",
+  "genericWarning": "警告",
+  "@HOME": {},
+  "homeSortAlphabetical": "按名称",
+  "homeSortRecent": "最近添加",
+  "homeSortType": "按类型",
+  "homeAddDeviceButton": "添加设备",
+  "homeNoDevices": "暂无设备，点击下方 + 按钮添加",
+  "homeFilterDevicesTitle": "筛选设备",
+  "homeDeviceListTitle": "设备列表",
+  "homeEditDeviceAlertTitle": "编辑设备",
+  "homeDeviceCardWakeButton": "唤醒",
+  "homeDeviceCardEditButton": "编辑",
+  "homeDeviceCardOnline": "设备在线",
+  "homeDeviceCardOffline": "设备离线",
+  "homeWolCardTitle": "唤醒中...",
+  "homeWolCardIp": "'{ip}' 不是有效的 IPv4 地址",
+  "@homeWolCardIp": {
+    "placeholders": {
+      "ip": {
+        "type": "String",
+        "example": "192.168.0.1",
+        "description": "用户提供的IP地址。"
+      }
+    }
+  },
+  "homeWolCardMac": "'{mac}' 不是有效的 MAC 地址",
+  "@homeWolCardMac": {
+    "placeholders": {
+      "mac": {
+        "type": "String",
+        "example": "12:AB:00:00:00:00",
+        "description": "用户提供的MAC地址。"
+      }
+    }
+  },
+  "homeWolCardPort": "'{port}' 不是有效的端口号",
+  "@homeWolCardPort": {
+    "placeholders": {
+      "port": {
+        "type": "String",
+        "example": "9",
+        "description": "用户提供的端口号。"
+      }
+    }
+  },
+  "homeWolCardInvalid": "发送 WoL 数据包时出错",
+  "homeWolCardValid": "设备信息有效",
+  "homeWolCardSendWol": "正在发送 WoL 数据包",
+  "homeWolCardSendWolSuccess": "已成功向 {ip} 发送 WoL 数据包",
+  "@homeWolCardSendWolSuccess": {
+    "placeholders": {
+      "ip": {
+        "type": "String",
+        "example": "192.168.0.1",
+        "description": "被唤醒设备的IP地址。"
+      }
+    }
+  },
+  "homeWolCardSendWolFail": "向 {ip} 发送 WoL 数据包时出错",
+  "@homeWolCardSendWolFail": {
+    "placeholders": {
+      "ip": {
+        "type": "String",
+        "example": "192.168.0.1",
+        "description": "无法唤醒的设备IP地址。"
+      }
+    }
+  },
+  "homeWolCardPingInfo": "正在尝试 ping 设备直到其上线...",
+  "homeWolCardPing": "发送第 {count} 次 ping",
+  "@homeWolCardPing": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "1"
+      }
+    }
+  },
+  "homeWolCardPingSuccess": "设备已上线",
+  "homeWolCardPingFail": "设备仍处于离线状态",
+  "@DISCOVER": {},
+  "discoverTitle": "发现设备",
+  "discoverCardTitle": "网络扫描",
+  "discoverCardSubnet": "子网：",
+  "discoverCardSubnetNoNetwork": "未找到网络",
+  "discoverAddCustomAlertTitle": "添加自定义设备",
+  "discoverAddDeviceAlertTitle": "添加新设备",
+  "discoverAddCustomDeviceButton": "自定义添加",
+  "discoverAddCustomDeviceCard": "自定义配置",
+  "discoverNetworkDevicesTitle": "网络设备",
+  "saveWithError": "仍然保存",
+  "@FORM": {},
+  "formApplyButtonText": "应用",
+  "formNameHint": "名称",
+  "formNameError": "名称不能为空",
+  "formIpHint": "IP 地址",
+  "formIpError": "无效的 IP 地址",
+  "formMacHint": "MAC 地址",
+  "formMacError": "无效的 MAC 地址",
+  "formPortLabel": "Wake on LAN 端口",
+  "formPortHint": "端口",
+  "formPortError": "无效",
+  "formIconLabel": "图标",
+  "formIconError": "未选择设备类型",
+  "formIconErrorTitle": "格式错误",
+  "formPort": "端口 {port}",
+  "@formPort": {
+    "placeholders": {
+      "port": {
+        "type": "int",
+        "example": "9"
+      }
+    }
+  },
+  "formErrorMessageName": "设备名称为空",
+  "formErrorMessageIp": "无效的 IP 地址",
+  "formErrorMessageMac": "无效的 MAC 地址",
+  "formErrorMessagePort": "无效的端口",
+  "formErrorMessageType": "未选择设备类型",
+  "formDeleteAlertTitle": "删除设备",
+  "formDeleteAlertText": "确定要删除设备",
+  "@formDeleteAlertText": {
+    "description": "文本后会插入加粗的设备名称，然后是问号。"
+  },
+  "formDeleteAlertDelete": "删除",
+  "deviceChoiceServer": "服务器",
+  "deviceChoiceDesktop": "台式机",
+  "deviceChoiceLaptop": "笔记本",
+  "deviceChoicePrinter": "打印机",
+  "deviceChoiceNetwork": "网络设备",
+  "deviceChoiceIOT": "智能设备",
+  "deviceChoiceTv": "电视",
+  "deviceChoiceMobile": "手机",
+  "deviceChoiceOther": "其他",
+  "@SETTINGS": {},
+  "settingsAppearanceTitle": "外观",
+  "settingsThemeSelectorTitle": "主题",
+  "settingsThemeSelectorLight": "浅色",
+  "settingsThemeSelectorDark": "深色",
+  "settingsThemeSelectorSystem": "跟随系统",
+  "settingsSystemColorsText": "使用系统颜色",
+  "settingsAppDataTitle": "应用数据",
+  "settingsExport": "导出",
+  "settingsImport": "导入",
+  "settingsReset": "重置应用数据",
+  "settingsResetDialogText": "确定要重置所有已保存的设备吗？建议在操作前先导出数据。",
+  "settingsResetDialogButton": "重置",
+  "settingsResetDialogWrongFormatTitle": "文件格式错误",
+  "settingsResetDialogWrongFormatText": "仅支持 .json 文件导入设备。您提供的文件扩展名为 .{fileExt}，不支持此格式。",
+  "@settingsResetDialogWrongFormatText": {
+    "description": "用户尝试导入文件扩展名错误的文件时显示的消息。文件扩展名由 {fileExt} 提供。",
+    "placeholders": {
+      "fileExt": {
+        "type": "String",
+        "example": "xml"
+      }
+    }
+  },
+  "settingsResetDialogWrongJsonFormatTitle": "JSON 格式错误",
+  "settingsResetDialogWrongJsonFormatText": "您提供的文件格式不正确。请确保是由本应用导出的 JSON 文件。",
+  "settingsResetDialogConfirmText": "确定要导入这些设备吗？这将删除所有当前数据并替换为文件中的设备。",
+  "settingsResetDialogConfirmButton": "导入",
+  "@ABOUT": {},
+  "aboutDevice": "设备信息",
+  "aboutInfoTitle": "关于此应用",
+  "aboutInfoText": "一个简单的工具，用于在本地网络中远程唤醒已关机的设备。本应用致力于简化唤醒过程。",
+  "aboutOpenSourceTitle": "开源",
+  "aboutOpenSourceCodeButton": "源代码",
+  "aboutOpenSourceLicenseButton": "许可证",
+  "aboutVersionText": "版本：{version}（{buildNumber}）",
+  "@aboutVersionText": {
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "1.0.0"
+      },
+      "buildNumber": {
+        "type": "String",
+        "example": "1"
+      }
+    }
+  },
+  "aboutWebPlatformError": "不支持 Web 平台",
+  "aboutFuchsiaPlatformError": "不支持 Fuchsia 平台",
+  "aboutLinuxPlatformError": "不支持 Linux 平台",
+  "aboutMacOSPlatformError": "不支持 macOS 平台",
+  "aboutWindowsPlatformError": "不支持 Windows 平台",
+  "aboutNoPlatformDetected": "获取平台版本失败"
+}

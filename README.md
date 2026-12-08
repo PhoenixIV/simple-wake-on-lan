@@ -84,6 +84,10 @@ The app is built using the [Flutter](https://flutter.dev/) framework. It uses th
 ## Build
 To build the app yourself, you need to have the Flutter SDK installed. You can find the installation instructions [here](https://flutter.dev/docs/get-started/install).
 
+## Modernization
+See the [decision log](docs/modernization-log.md) for fork research, changes,
+open questions, and release-readiness limitations.
+
 ## License
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details
 

@@ -51,9 +51,7 @@ class MyApp extends StatelessWidget {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        supportedLocales: const [
-          Locale('en'), // English
-        ],
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: light,
         darkTheme: dark,
         home: MyHomePage(

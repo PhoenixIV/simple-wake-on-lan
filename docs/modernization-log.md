@@ -1,0 +1,69 @@
+# Modernization decision log
+
+## 2026-12-08: baseline and research
+
+- Started `modern-simple-wol` from this repository's `main`. Preserve existing
+  device data and Android/iOS support rather than switching wholesale to a
+  fork that drops a platform or changes the application identity.
+- Reviewed upstream pull requests. Adopted the clearer packet terminology and
+  grammar proposed in [upstream #24](https://github.com/herzhenr/simple-wake-on-lan/pull/24)
+  and [#34](https://github.com/herzhenr/simple-wake-on-lan/pull/34).
+- Added the Simplified Chinese translation from
+  [Noly1990's fork](https://github.com/Noly1990/simple-wake-on-lan/blob/41be82d83b188875eb266f8a0c5fb49cf4df4725/lib/l10n/app_zh.arb),
+  adapted to the current English message keys and placeholders. The app uses
+  generated supported locales, and Chinese is registered in the iOS project.
+  The translation still needs native-language and on-device review.
+- The upstream fork list contains 35 repositories, including this one. Default
+  branches were compared with upstream; most contain no independent changes.
+  All listed external forks' non-default branches and pull requests were also
+  enumerated. The distinct non-default branches contained only the already
+  reviewed wording proposal and dependency/CI work; the three fork pull
+  requests were closed and did not add features. Private or unlisted forks
+  cannot be assessed through this inventory.
+  Active forks worth further review include
+  [lcdss/swol](https://github.com/lcdss/swol) (robustness, hostname support and
+  tests), [bscheffbuch/simple-wake-on-lan](https://github.com/bscheffbuch/simple-wake-on-lan)
+  (Tailscale integration), and
+  [mrl808/simple-wake-on-lan](https://github.com/mrl808/simple-wake-on-lan)
+  (iOS widget). These are candidates, not claims that their implementations
+  are production-ready or already included.
+- Avoid importing a whole fork solely because it is newer: for example,
+  lcdss/swol removes iOS support, while other forks contain personal server
+  dependencies, app-ID changes or build-only experiments.
+- For future targeted ports, lcdss's
+  [wake-dialog lifecycle fix](https://github.com/lcdss/swol/commit/5daadda2c)
+  is particularly valuable: rebuilding the dialog can otherwise resend
+  packets. Its hostname and discovery fixes are also useful references, but
+  depend on wider refactoring and need adaptation and tests rather than a
+  blind cherry-pick.
+
+## Unresolved safety work
+
+- Importing a backup currently starts deletion and
+  saving concurrently. A failed or delayed write can lose the existing data.
+  Storage also writes directly to the only device file and treats some read
+  errors as an empty list. Fix and test atomic replacement and visible errors
+  before recommending imports or treating this branch as release-ready.
+
+## Decisions needing another opinion
+
+- Whether Tailscale integration, native widgets or remote shutdown belong in
+  this simple app. They introduce platform, service or credential-management
+  obligations beyond the basic wake workflow.
+- How to support non-/24 networks, hostnames and remote wake destinations:
+  discovery and broadcast behavior need careful design and real-network tests.
+  Upstream reports a real
+  [/23 broadcast failure](https://github.com/herzhenr/simple-wake-on-lan/issues/9);
+  this should be treated as a compatibility bug, not just a feature request.
+- How to make [MAC address entry](https://github.com/herzhenr/simple-wake-on-lan/issues/27)
+  accept common pasted formats without changing stored-device compatibility.
+
+## Validation constraints
+
+The checkout's CI pins Flutter 3.10.5, but Flutter is not installed in this
+environment. Installing and running an external SDK was not authorized, so no
+Flutter build or test results are claimed here.
+
+Before continuing, run `flutter pub get`, `flutter gen-l10n`, `flutter analyze`
+and `flutter test` with the project-pinned SDK, and exercise discovery, wake,
+import/export and both locales on Android and iOS devices.
