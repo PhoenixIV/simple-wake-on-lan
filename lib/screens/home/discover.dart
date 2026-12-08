@@ -203,8 +203,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
     if (!mounted || generation != _generation) return;
     String? submask;
     try {
-      submask = await (widget.wifiSubmask?.call() ??
-          NetworkInfo().getWifiSubmask());
+      submask =
+          await (widget.wifiSubmask?.call() ?? NetworkInfo().getWifiSubmask());
     } catch (error) {
       // The sweep falls back to the /24 it always assumed.
       debugPrint('Could not obtain the subnet mask: $error');

@@ -1,6 +1,10 @@
 import 'package:adaptive_theme/adaptive_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:home_widget/home_widget.dart';
+import 'package:simple_wake_on_lan/services/database.dart';
+import 'package:simple_wake_on_lan/services/home_widget_sync.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'package:simple_wake_on_lan/screens/about/about.dart';
@@ -14,6 +18,12 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await loadThemeSettings();
+
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    HomeWidget.registerInteractivityCallback(widgetBackgroundCallback);
+    // Refresh the widget with whatever is stored (e.g. after an app update).
+    DeviceStorage().loadDevices().then(syncDevicesToWidget).catchError((_) {});
+  }
 
   // Get saved theme mode
   final savedThemeMode = await AdaptiveTheme.getThemeMode();

@@ -379,8 +379,7 @@ Stream<NetworkDevice> findDevicesBySockets(
       });
       Isolate spawned;
       try {
-        spawned = await Isolate.spawn(
-            _scanSubnetSockets,
+        spawned = await Isolate.spawn(_scanSubnetSockets,
             [port.sendPort, hosts ?? _hostsInPrefix(networkPrefix, 254)],
             onError: port.sendPort);
       } on Object catch (error, stack) {

@@ -3,6 +3,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 import 'dart:io';
 import 'data.dart';
+import 'home_widget_sync.dart';
 
 class DeviceStorage {
   static const _fileName = 'devices.json';
@@ -48,6 +49,7 @@ class DeviceStorage {
         // The rename normally removes the temporary file.
       }
     }
+    await syncDevicesToWidget(devices);
   }
 
   /// Adds a new device to the list of devices
@@ -95,5 +97,6 @@ class DeviceStorage {
     } on FileSystemException catch (error) {
       if (error.osError?.errorCode != 2) rethrow;
     }
+    await syncDevicesToWidget(const []);
   }
 }

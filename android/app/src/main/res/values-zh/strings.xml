@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_title">唤醒设备</string>
+    <string name="widget_description">点按设备即可唤醒。</string>
+    <string name="widget_empty">还没有设备，请在应用中添加。</string>
+    <string name="widget_waking">正在唤醒 %1$s…</string>
+    <string name="widget_sent">已向 %1$s 发送唤醒包</string>
+    <string name="widget_failed">无法唤醒设备</string>
+</resources>

@@ -225,12 +225,10 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
                 label: AppLocalizations.of(context)!.formSecureOnHint,
                 formKey: widget.formKeySecureOn,
                 controller: widget.controllerSecureOn,
-                validator: (value) =>
-                    value == null || value.isEmpty
-                        ? null
-                        : createValidator(AppConstants.secureOnValidationRegex,
-                            AppLocalizations.of(context)!.formSecureOnError)(
-                            value),
+                validator: (value) => value == null || value.isEmpty
+                    ? null
+                    : createValidator(AppConstants.secureOnValidationRegex,
+                        AppLocalizations.of(context)!.formSecureOnError)(value),
                 inputFormatters: [MACAddressFormatter()]),
             const SizedBox(
               height: 20,

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_title">Wake devices</string>
+    <string name="widget_description">Tap a device to wake it.</string>
+    <string name="widget_empty">No devices yet. Add one in the app.</string>
+    <string name="widget_waking">Waking %1$s…</string>
+    <string name="widget_sent">Wake packet sent to %1$s</string>
+    <string name="widget_failed">Couldn\'t wake the device</string>
+</resources>
