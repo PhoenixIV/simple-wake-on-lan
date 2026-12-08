@@ -7,6 +7,7 @@ import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'bottom_sheet_form.dart';
 import '../../services/data.dart';
+import '../../services/ipv4_network.dart';
 import '../../services/discovery_settings.dart';
 import '../../services/network.dart';
 import '../../services/device_names.dart';
@@ -74,6 +75,7 @@ class DiscoverPage extends StatefulWidget {
   final Function(List<StorageDevice>, String?) updateDevicesList;
   final List<StorageDevice> devices;
   final Future<String?> Function()? wifiIp;
+  final Future<String?> Function()? wifiSubmask;
   final Future<bool> Function()? thoroughDiscovery;
   final Stream<NetworkDevice> Function(String, void Function(double),
       void Function(String, Map<int, String>), bool)? scan;
@@ -89,6 +91,7 @@ class DiscoverPage extends StatefulWidget {
       required this.updateDevicesList,
       required this.devices,
       this.wifiIp,
+      this.wifiSubmask,
       this.thoroughDiscovery,
       this.scan,
       this.nameScans,
@@ -198,8 +201,18 @@ class _DiscoverPageState extends State<DiscoverPage> {
       return;
     }
     if (!mounted || generation != _generation) return;
+    String? submask;
+    try {
+      submask = await (widget.wifiSubmask?.call() ??
+          NetworkInfo().getWifiSubmask());
+    } catch (error) {
+      // The sweep falls back to the /24 it always assumed.
+      debugPrint('Could not obtain the subnet mask: $error');
+    }
+    if (!mounted || generation != _generation) return;
     final subnet = ip.substring(0, ip.lastIndexOf('.'));
-    setState(() => _subnet = subnet);
+    final block = discoveryBlock(localAddress: ip, subnetMask: submask);
+    setState(() => _subnet = block?.cidr ?? subnet);
     void progress(double value) {
       if (!mounted || generation != _generation) return;
       // Probes finish in bursts; the bar cannot show finer than a percent.
@@ -260,10 +273,16 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
     void onDevice(NetworkDevice device) {
       final address = device.ipAddress;
+      // The name protocols only sweep the local /24; devices elsewhere in a
+      // wider subnet still get reverse DNS below.
       final suffix = int.tryParse(address.split('.').last);
-      if (suffix == null || suffix < 1 || suffix > 254) return;
-      for (final target in targets) {
-        target.add(suffix);
+      if (suffix != null &&
+          suffix >= 1 &&
+          suffix <= 254 &&
+          address.startsWith('$subnet.')) {
+        for (final target in targets) {
+          target.add(suffix);
+        }
       }
       reverseQueue.add(() async {
         if (!mounted ||
@@ -307,7 +326,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
         'discovery',
         widget.scan?.call(subnet, progress, onPorts, thorough) ??
             findDevices(subnet, progress,
-                onPortResults: onPorts, thorough: thorough),
+                onPortResults: onPorts,
+                thorough: thorough,
+                hosts: block?.hosts),
         generation,
         onDevice: onDevice);
     if (!mounted || generation != _generation) return;

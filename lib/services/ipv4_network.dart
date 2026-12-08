@@ -48,3 +48,43 @@ int? _parseIpv4(String? address) {
   }
   return result;
 }
+
+/// The block a discovery sweep covers: every usable address of the subnet
+/// [localAddress] sits on, so a /23 is swept in full instead of just the
+/// local /24, plus its CIDR notation. The block is clamped to /22 (1022
+/// hosts) at the widest and /30 at the narrowest; a missing or malformed mask
+/// falls back to the /24 the sweep always assumed. Null when [localAddress]
+/// is not an IPv4 address.
+({String cidr, List<String> hosts})? discoveryBlock({
+  required String? localAddress,
+  required String? subnetMask,
+}) {
+  final local = _parseIpv4(localAddress);
+  if (local == null) return null;
+
+  var prefix = 24;
+  final mask = _parseIpv4(subnetMask);
+  if (mask != null) {
+    final hostBits = 0xffffffff ^ mask;
+    // A valid mask is contiguous ones followed by zeros.
+    if ((hostBits & (hostBits + 1)) == 0) {
+      prefix = 32 - hostBits.bitLength;
+    }
+  }
+  prefix = prefix.clamp(22, 30);
+
+  final network = local & ((0xffffffff << (32 - prefix)) & 0xffffffff);
+  final count = (1 << (32 - prefix)) - 2;
+
+  String format(int value) => [
+        (value >> 24) & 255,
+        (value >> 16) & 255,
+        (value >> 8) & 255,
+        value & 255,
+      ].join('.');
+
+  return (
+    cidr: '${format(network)}/$prefix',
+    hosts: [for (var i = 1; i <= count; i++) format(network + i)],
+  );
+}

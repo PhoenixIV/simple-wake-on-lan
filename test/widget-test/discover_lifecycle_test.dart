@@ -24,6 +24,7 @@ void main() {
         devices: const [],
         updateDevicesList: (_, __) {},
         wifiIp: () async => '10.0.0.1',
+        wifiSubmask: () async => '255.255.255.0',
         nameScans: const [],
         scan: (_, progress, __, ___) {
           final controller =
@@ -67,6 +68,7 @@ void main() {
         devices: const [],
         updateDevicesList: (_, __) {},
         wifiIp: () async => '10.0.0.1',
+        wifiSubmask: () async => '255.255.255.0',
         nameScans: const [],
         scan: (_, __, ___, ____) => Stream.error(StateError('scan failed')),
       ),
@@ -94,6 +96,7 @@ void main() {
         devices: const [],
         updateDevicesList: (_, __) {},
         wifiIp: () async => '10.0.0.1',
+        wifiSubmask: () async => '255.255.255.0',
         thoroughDiscovery: () async => enabled,
         nameScans: const [],
         scan: (_, __, ___, thorough) {
@@ -130,6 +133,7 @@ void main() {
         devices: const [],
         updateDevicesList: (_, __) {},
         wifiIp: () async => '10.0.0.1',
+        wifiSubmask: () async => '255.255.255.0',
         reverseLookup: (_) => reverse.future,
         nameScans: [
           (_, __, hosts) async* {
@@ -182,6 +186,7 @@ void main() {
         devices: const [],
         updateDevicesList: (_, __) {},
         wifiIp: () async => '10.0.0.1',
+        wifiSubmask: () async => '255.255.255.0',
         nameScans: const [],
         reverseLookup: (_) => reverse.future,
         scan: (_, __, ___, ____) {
@@ -223,6 +228,7 @@ void main() {
         devices: const [],
         updateDevicesList: (_, __) {},
         wifiIp: () async => '10.0.0.1',
+        wifiSubmask: () async => '255.255.255.0',
         nameScans: const [],
         reverseLookup: (_) {
           final lookup = Completer<String>();
@@ -267,6 +273,7 @@ void main() {
         devices: const [],
         updateDevicesList: (_, __) {},
         wifiIp: () async => '10.0.0.1',
+        wifiSubmask: () async => '255.255.255.0',
         nameScans: const [],
         reverseLookup: (_) async => '',
         rpcLookup: (_) {

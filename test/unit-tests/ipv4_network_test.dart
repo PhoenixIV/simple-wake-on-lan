@@ -70,4 +70,30 @@ void main() {
           reason: '$invalid as target');
     }
   });
+
+  test('discovery sweeps the whole subnet, clamped to /22../30', () {
+    final lan = discoveryBlock(
+        localAddress: '192.168.1.20', subnetMask: '255.255.255.0')!;
+    expect(lan.cidr, '192.168.1.0/24');
+    expect(lan.hosts.length, 254);
+
+    final wide = discoveryBlock(
+        localAddress: '192.168.5.20', subnetMask: '255.255.254.0')!;
+    expect(wide.cidr, '192.168.4.0/23');
+    expect(wide.hosts.first, '192.168.4.1');
+    expect(wide.hosts.last, '192.168.5.254');
+
+    final huge =
+        discoveryBlock(localAddress: '10.1.2.3', subnetMask: '255.0.0.0')!;
+    expect(huge.cidr, '10.1.0.0/22');
+    expect(huge.hosts.length, 1022);
+
+    expect(
+        discoveryBlock(localAddress: '10.0.0.9', subnetMask: '255.255.255.254')!
+            .cidr,
+        '10.0.0.8/30');
+    expect(discoveryBlock(localAddress: '10.0.0.9', subnetMask: null)!.cidr,
+        '10.0.0.0/24');
+    expect(discoveryBlock(localAddress: null, subnetMask: null), isNull);
+  });
 }

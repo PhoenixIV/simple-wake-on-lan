@@ -197,4 +197,19 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(events, isEmpty);
   }, skip: !Platform.isLinux || !File('/usr/bin/ping').existsSync());
+
+  test('ICMP sweeps an explicit host list across /24 boundaries', () async {
+    final probed = <String>[];
+    final devices = await findDevices('10.0.0', (_) {},
+        thorough: true,
+        hosts: ['10.0.0.254', '10.0.1.1'],
+        socketScan: (_) => const Stream.empty(),
+        icmpProbe: (address) {
+          probed.add(address);
+          return Stream.value(address == '10.0.1.1');
+        }).toList();
+
+    expect(probed, unorderedEquals(['10.0.0.254', '10.0.1.1']));
+    expect(devices.map((d) => d.ipAddress), ['10.0.1.1']);
+  });
 }

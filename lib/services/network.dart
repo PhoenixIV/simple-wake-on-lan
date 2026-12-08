@@ -20,6 +20,9 @@ const _socketTimeout = Duration(milliseconds: 400);
 const _refusedCodes = [111, 61, 10061];
 const _icmpConcurrency = 12;
 
+List<String> _hostsInPrefix(String prefix, int count) =>
+    [for (var i = 1; i <= count; i++) '$prefix.$i'];
+
 typedef ReachabilityProbe = Stream<bool> Function(String address);
 
 const _iosIcmpChannel = MethodChannel('simple_wake_on_lan/icmp');
@@ -109,7 +112,9 @@ Stream<NetworkDevice> findDevices(
   bool thorough = false,
   int hostCount = 254,
   int concurrency = _icmpConcurrency,
+  List<String>? hosts,
 }) {
+  final targets = hosts ?? _hostsInPrefix(prefix, hostCount);
   final useIcmp =
       thorough && (icmpProbe != null || Platform.isAndroid || Platform.isIOS);
   final probe =
@@ -128,7 +133,7 @@ Stream<NetworkDevice> findDevices(
       final stream = socketScan
               ?.call((v) => progress(v * (useIcmp ? .5 : 1))) ??
           findDevicesBySockets(prefix, (v) => progress(v * (useIcmp ? .5 : 1)),
-              onPortResults: onPortResults);
+              onPortResults: onPortResults, hosts: targets);
       sockets = stream.listen((device) {
         if (!cancelled && seen.add(device.ipAddress)) {
           controller.add(device);
@@ -144,7 +149,7 @@ Stream<NetworkDevice> findDevices(
         if (icmpProbe == null && Platform.isAndroid) {
           icmpScan = findDevicesByIcmp(prefix, seen, (value) {
             if (!cancelled) progress(.5 + value * .5);
-          }, hostCount: hostCount, concurrency: concurrency)
+          }, hosts: targets, concurrency: concurrency)
               .listen((device) {
             if (!cancelled) controller.add(device);
           }, onError: (Object error, StackTrace stack) {
@@ -154,12 +159,12 @@ Stream<NetworkDevice> findDevices(
           }, cancelOnError: true);
           await icmpDone.future;
         } else {
-          var index = 1;
+          var index = 0;
           var completed = 0;
           var lastPercent = 0;
           Future<void> worker() async {
-            while (!cancelled && index <= hostCount) {
-              final address = '$prefix.${index++}';
+            while (!cancelled && index < targets.length) {
+              final address = targets[index++];
               if (!seen.contains(address)) {
                 final result = Completer<bool>();
                 late StreamSubscription<bool> subscription;
@@ -185,10 +190,10 @@ Stream<NetworkDevice> findDevices(
               }
               if (!cancelled) {
                 completed++;
-                final percent = completed * 100 ~/ hostCount;
+                final percent = completed * 100 ~/ targets.length;
                 if (percent != lastPercent) {
                   lastPercent = percent;
-                  progress(.5 + .5 * completed / hostCount);
+                  progress(.5 + .5 * completed / targets.length);
                 }
               }
             }
@@ -236,7 +241,9 @@ Stream<NetworkDevice> findDevices(
 @visibleForTesting
 Stream<NetworkDevice> findDevicesByIcmp(
     String prefix, Set<String> seen, void Function(double) progress,
-    {int hostCount = 254, int concurrency = _icmpConcurrency}) {
+    {int hostCount = 254,
+    int concurrency = _icmpConcurrency,
+    List<String>? hosts}) {
   final messages = ReceivePort();
   SendPort? control;
   var cancelled = false;
@@ -269,7 +276,14 @@ Stream<NetworkDevice> findDevicesByIcmp(
     try {
       await Isolate.spawn(
         _scanSubnetIcmp,
-        [messages.sendPort, prefix, seen.toList(), hostCount, concurrency],
+        [
+          messages.sendPort,
+          prefix,
+          seen.toList(),
+          hostCount,
+          concurrency,
+          hosts
+        ],
         onError: messages.sendPort,
       );
     } on Object catch (error, stack) {
@@ -295,6 +309,7 @@ void _scanSubnetIcmp(List<Object?> args) {
   final seen = (args[2] as List).cast<String>().toSet();
   final hostCount = args[3] as int;
   final concurrency = args[4] as int;
+  final hosts = (args[5] as List?)?.cast<String>();
   final control = ReceivePort();
   output.send(control.sendPort);
   late StreamSubscription<NetworkDevice> scan;
@@ -303,6 +318,7 @@ void _scanSubnetIcmp(List<Object?> args) {
   },
       thorough: true,
       hostCount: hostCount,
+      hosts: hosts,
       concurrency: concurrency,
       socketScan: (_) => const Stream.empty(),
       icmpProbe: (address) => seen.contains(address)
@@ -327,6 +343,7 @@ Stream<NetworkDevice> findDevicesBySockets(
   String networkPrefix,
   void Function(double) progressCallback, {
   void Function(String ip, Map<int, String> results)? onPortResults,
+  List<String>? hosts,
 }) {
   late final StreamController<NetworkDevice> controller;
   ReceivePort? receivePort;
@@ -363,7 +380,8 @@ Stream<NetworkDevice> findDevicesBySockets(
       Isolate spawned;
       try {
         spawned = await Isolate.spawn(
-            _scanSubnetSockets, [port.sendPort, networkPrefix],
+            _scanSubnetSockets,
+            [port.sendPort, hosts ?? _hostsInPrefix(networkPrefix, 254)],
             onError: port.sendPort);
       } on Object catch (error, stack) {
         if (receivePort != null) {
@@ -460,16 +478,16 @@ Future<bool> isDeviceReachable(String address,
 
 Future<void> _scanSubnetSockets(List<Object?> args) async {
   final sendPort = args[0] as SendPort;
-  final prefix = args[1] as String;
+  final hosts = (args[1] as List).cast<String>();
   ui.DartPluginRegistrant.ensureInitialized();
 
-  var nextIndex = 1;
+  var nextIndex = 0;
   var done = 0;
   var lastPercent = 0;
 
   Future<void> worker() async {
-    while (nextIndex <= 254) {
-      final address = '$prefix.${nextIndex++}';
+    while (nextIndex < hosts.length) {
+      final address = hosts[nextIndex++];
       final results = await probeSocketHost(address, _socketPorts);
       if (results.any((r) => r == 'open' || r == 'refused')) {
         final ports = {
@@ -478,10 +496,10 @@ Future<void> _scanSubnetSockets(List<Object?> args) async {
         };
         sendPort.send([address, '', ports]);
       }
-      final percent = ++done * 100 ~/ 254;
+      final percent = ++done * 100 ~/ hosts.length;
       if (percent != lastPercent) {
         lastPercent = percent;
-        sendPort.send(done / 254);
+        sendPort.send(done / hosts.length);
       }
     }
   }
