@@ -15,8 +15,7 @@ String wsReply(String id, String address) => '''
  <d:XAddrs>$address</d:XAddrs>
  </d:ProbeMatch></d:ProbeMatches></s:Body></s:Envelope>''';
 
-List<int> netbiosReply(int id, List<List<int>> names,
-    {List<int> unitId = const []}) {
+List<int> netbiosReply(int id, List<List<int>> names) {
   final data = <int>[
     id >> 8,
     id & 255,
@@ -40,12 +39,11 @@ List<int> netbiosReply(int id, List<List<int>> names,
     0,
     0,
   ];
-  final length = 1 + names.length * 18 + unitId.length;
+  final length = 1 + names.length * 18;
   data.addAll([length >> 8, length & 255, names.length]);
   for (final name in names) {
     data.addAll(name);
   }
-  data.addAll(unitId);
   return data;
 }
 
@@ -153,11 +151,8 @@ void main() {
         if (packet == null) return;
         queries.add(packet.data);
         final id = (packet.data[0] << 8) | packet.data[1];
-        responder.send(
-            netbiosReply(id, [netbiosName('DESKTOP', 0)],
-                unitId: [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc]),
-            packet.address,
-            packet.port);
+        responder.send(netbiosReply(id, [netbiosName('DESKTOP', 0)]),
+            packet.address, packet.port);
       });
       try {
         final devices = await findDevicesByNetbios('127.0.0.1', '127.0.0',
@@ -167,7 +162,6 @@ void main() {
             .toList();
         expect(devices.single.ipAddress, '127.0.0.1');
         expect(devices.single.hostName, 'DESKTOP');
-        expect(devices.single.macAddress, '12:34:56:78:9a:bc');
         expect(queries.single.sublist(12, 15), [32, 0x43, 0x4b]);
         expect(queries.single.sublist(45), [0, 0, 0x21, 0, 1]);
       } finally {
@@ -181,37 +175,13 @@ void main() {
         netbiosName('SERVER', 0x20),
         netbiosName('DESKTOP', 0),
       ]);
-      expect(parseNetbiosStatus(reply, 123)?.name, 'DESKTOP');
+      expect(parseNetbiosStatus(reply, 123), 'DESKTOP');
     });
 
     test('accepts a valid response without a usable name', () {
       final reply =
           netbiosReply(123, [netbiosName('WORKGROUP', 0, group: true)]);
-      expect(parseNetbiosStatus(reply, 123)?.name, '');
-    });
-
-    test('handles missing, truncated and invalid unit IDs', () {
-      for (final unitId in [
-        <int>[],
-        [0x12, 0x34, 0x56],
-        [0, 0, 0, 0, 0, 0],
-        [0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
-      ]) {
-        final reply =
-            netbiosReply(123, [netbiosName('DESKTOP', 0)], unitId: unitId);
-        final status = parseNetbiosStatus(reply, 123);
-        expect(status?.name, 'DESKTOP');
-        expect(status?.macAddress, '');
-      }
-    });
-
-    test('reads a unit ID even when no usable name is advertised', () {
-      final reply = netbiosReply(
-          123, [netbiosName('WORKGROUP', 0, group: true)],
-          unitId: [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc]);
-      final status = parseNetbiosStatus(reply, 123);
-      expect(status?.name, '');
-      expect(status?.macAddress, '12:34:56:78:9a:bc');
+      expect(parseNetbiosStatus(reply, 123), '');
     });
 
     test('rejects unrelated and truncated responses', () {
