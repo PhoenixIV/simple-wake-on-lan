@@ -73,14 +73,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.3.0"
-  charcode:
-    dependency: transitive
-    description:
-      name: charcode
-      sha256: fb98c0f6d12c920a02ee2d998da788bca066ca5f148492b7085ee23372b12306
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.3.1"
   checked_yaml:
     dependency: transitive
     description:
@@ -153,22 +145,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.5"
-  dart_ping:
-    dependency: "direct main"
-    description:
-      name: dart_ping
-      sha256: "91ee37e5bf5316caca5bd6f7b6016e73cd861b6a4b99565a2fd89b1d65003e1a"
-      url: "https://pub.dev"
-    source: hosted
-    version: "8.0.1"
-  dart_ping_ios:
-    dependency: "direct main"
-    description:
-      name: dart_ping_ios
-      sha256: ade22dedb8bbe37b6ba69bbfb0cbb36b6a20f55f6a63abcb4583373f9ea8eebd
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.0.0"
   dbus:
     dependency: transitive
     description:
@@ -222,14 +198,6 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
-  flutter_icmp_ping:
-    dependency: transitive
-    description:
-      name: flutter_icmp_ping
-      sha256: a06c2255a857c8f9d1b0a68f546b113557e48e7a543f91e38bd66aeab296f3a6
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.1.2"
   flutter_launcher_icons:
     dependency: "direct dev"
     description:
@@ -328,22 +296,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.4"
-  isolate_contactor:
-    dependency: transitive
-    description:
-      name: isolate_contactor
-      sha256: e6afce524574cd16a4370dfae75a1718e561ea24175e0b2db5db4ba82d86662f
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.1.0"
-  isolate_manager:
-    dependency: transitive
-    description:
-      name: isolate_manager
-      sha256: "9bb8cde93ce6670606a01b405c4efa8eafe4d7eb28c94d193760f53d85213999"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.2.0+5"
   js:
     dependency: transitive
     description:
@@ -432,14 +384,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.3"
-  network_tools:
-    dependency: "direct main"
-    description:
-      name: network_tools
-      sha256: "8d4f251ebd8581d1c9738159824e9e13cd8746627b09705cfecf4094c935bc82"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.2.1"
   nm:
     dependency: transitive
     description:
@@ -584,14 +528,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.2.4"
-  process_run:
-    dependency: transitive
-    description:
-      name: process_run
-      sha256: "1142d7f4f0c3f36393a1319406efcf481def2b6d862b2bf600c8ae8fa74d5bd8"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.12.5+2"
   pub_semver:
     dependency: transitive
     description:
@@ -765,14 +701,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.2.0"
-  synchronized:
-    dependency: transitive
-    description:
-      name: synchronized
-      sha256: "33b31b6beb98100bf9add464a36a8dd03eb10c7a8cf15aeec535e9b054aaf04b"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.0.1"
   term_glyph:
     dependency: transitive
     description:
@@ -813,14 +741,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.3.1"
-  universal_io:
-    dependency: transitive
-    description:
-      name: universal_io
-      sha256: "06866290206d196064fd61df4c7aea1ffe9a4e7c4ccaa8fcded42dd41948005d"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.2.0"
   url_launcher:
     dependency: "direct main"
     description:
