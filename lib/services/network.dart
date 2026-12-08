@@ -16,6 +16,7 @@ const _socketTimeout = Duration(milliseconds: 400);
 // ECONNREFUSED on Linux/Android, macOS/iOS and Windows: host answered with RST
 const _refusedCodes = [111, 61, 10061];
 
+/// MAC discovery findings: ../../docs/mac-discovery.md.
 Stream<NetworkDevice> findDevicesBySockets(
   String networkPrefix,
   void Function(double) progressCallback, {
