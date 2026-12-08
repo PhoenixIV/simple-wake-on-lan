@@ -9,6 +9,7 @@ import 'bottom_sheet_form.dart';
 import '../../services/data.dart';
 import '../../services/network.dart';
 import '../../services/discovery_test.dart';
+import '../../services/windows_names.dart';
 import '../../widgets/layout_elements.dart';
 import '../../widgets/universal_ui_components.dart';
 
@@ -50,15 +51,14 @@ class _DiscoverPageState extends State<DiscoverPage> {
     return subnet == null ? null : ip;
   }
 
-  StreamSubscription<NetworkDevice>? _subscription;
-  Completer<void>? _scanCompletion;
+  final Map<String, StreamSubscription<NetworkDevice>> _subscriptions = {};
+  final Map<String, Completer<void>> _scanCompletions = {};
   final Map<String, Map<String, NetworkDevice>> _results = {
     'sockets': {},
-    'WS-Discovery': {},
     'NetBIOS': {},
     'mDNS': {},
     'LLMNR': {},
-    'ping': {},
+    'Windows RPC': {},
   };
   final Map<String, String> _socketDetails = {};
   final List<String> _log = [];
@@ -125,27 +125,27 @@ class _DiscoverPageState extends State<DiscoverPage> {
         findDevicesBySockets(subnet, progress,
             onDetail: (address, detail) => _socketDetails[address] = detail));
     if (!mounted) return;
-    if (Platform.isIOS) {
-      setState(() {
-        _errors['WS-Discovery'] = 'skipped: iOS multicast entitlement required';
-        _finished.add('WS-Discovery');
-      });
-    } else {
-      await _runMethod(
-          'WS-Discovery', findDevicesByWsDiscovery(ip, subnet, log: _addLog));
+    final hosts = _results['sockets']!
+        .keys
+        .map((address) => int.parse(address.split('.').last))
+        .toList();
+    if (hosts.isNotEmpty) {
+      await Future.wait([
+        _runMethod(
+            'NetBIOS',
+            findDevicesByNetbios(ip, subnet,
+                hostSuffixes: hosts, log: _addLog)),
+        _runMethod(
+            'mDNS',
+            findDevicesByUnicastPtr(ip, subnet,
+                port: 5353, label: 'mDNS', hostSuffixes: hosts, log: _addLog)),
+        _runMethod(
+            'LLMNR',
+            findDevicesByUnicastPtr(ip, subnet,
+                port: 5355, label: 'LLMNR', hostSuffixes: hosts, log: _addLog)),
+        _runMethod('Windows RPC', _windowsNames()),
+      ]);
     }
-    if (!mounted) return;
-    await _runMethod('NetBIOS', findDevicesByNetbios(ip, subnet, log: _addLog));
-    await _runMethod(
-        'mDNS',
-        findDevicesByUnicastPtr(ip, subnet,
-            port: 5353, label: 'mDNS', log: _addLog));
-    await _runMethod(
-        'LLMNR',
-        findDevicesByUnicastPtr(ip, subnet,
-            port: 5355, label: 'LLMNR', log: _addLog));
-    if (!mounted) return;
-    await _runMethod('ping', findDevicesInNetwork(subnet, progress));
     if (!mounted) return;
     setState(() {
       _phase = 'done';
@@ -154,14 +154,22 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   Future<void> _runMethod(String method, Stream<NetworkDevice> stream) async {
-    setState(() => _phase = method);
+    if (method == 'sockets') {
+      setState(() => _phase = method);
+    } else {
+      setState(() => _phase = 'name lookups');
+    }
     _addLog('$method started');
     _progress.value = 0;
     final watch = Stopwatch()..start();
     final completion = Completer<void>();
-    _scanCompletion = completion;
-    _subscription = stream.listen((device) {
+    _scanCompletions[method] = completion;
+    _subscriptions[method] = stream.listen((device) {
       if (!mounted) return;
+      if (method != 'sockets' &&
+          !_results['sockets']!.containsKey(device.ipAddress)) {
+        return;
+      }
       setState(() {
         final previous = _results[method]![device.ipAddress];
         if (previous == null || device.hostName.isNotEmpty) {
@@ -176,8 +184,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
       if (!completion.isCompleted) completion.complete();
     }, cancelOnError: true);
     await completion.future;
-    _subscription = null;
-    _scanCompletion = null;
+    _subscriptions.remove(method);
+    _scanCompletions.remove(method);
     if (mounted) {
       setState(() {
         _timings[method] = watch.elapsedMilliseconds;
@@ -188,13 +196,42 @@ class _DiscoverPageState extends State<DiscoverPage> {
     }
   }
 
+  Stream<NetworkDevice> _windowsNames() async* {
+    final candidates = _socketDetails.entries
+        .where((entry) =>
+            entry.value.split(' ').contains('135=open') ||
+            entry.value.split(' ').contains('135=cancelled'))
+        .map((entry) => entry.key)
+        .toList();
+    final results = await Future.wait(candidates.map((address) async {
+      try {
+        final name = await lookupWindowsRpcName(address);
+        _addLog('Windows RPC $address: ${name ?? "no hostname advertised"}');
+        return name == null
+            ? null
+            : NetworkDevice(ipAddress: address, hostName: name);
+      } on SocketException catch (error) {
+        _addLog('Windows RPC $address: $error');
+      } on TimeoutException catch (error) {
+        _addLog('Windows RPC $address: $error');
+      } on FormatException catch (error) {
+        _addLog('Windows RPC $address: $error');
+      }
+      return null;
+    }));
+    for (final device in results.whereType<NetworkDevice>()) {
+      yield device;
+    }
+  }
+
   List<NetworkDevice> get _devices {
-    final merged = <String, NetworkDevice>{};
-    for (final results in _results.values) {
+    final merged = Map<String, NetworkDevice>.from(_results['sockets']!);
+    for (final results in _results.values.skip(1)) {
       for (final device in results.values) {
         final existing = merged[device.ipAddress];
-        if (existing == null ||
-            (existing.hostName.isEmpty && device.hostName.isNotEmpty)) {
+        if (existing != null &&
+            existing.hostName.isEmpty &&
+            device.hostName.isNotEmpty) {
           merged[device.ipAddress] = device;
         }
       }
@@ -204,9 +241,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   @override
   void dispose() {
-    _subscription?.cancel();
-    if (_scanCompletion != null && !_scanCompletion!.isCompleted) {
-      _scanCompletion!.complete();
+    for (final subscription in _subscriptions.values) {
+      subscription.cancel();
+    }
+    for (final completion in _scanCompletions.values) {
+      if (!completion.isCompleted) completion.complete();
     }
     _progress.dispose();
     super.dispose();
@@ -258,9 +297,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
               child: ValueListenableBuilder<double>(
                   valueListenable: _progress,
                   builder: (context, value, _) => LinearProgressIndicator(
-                      value: _phase == 'WS-Discovery' || _phase == 'NetBIOS'
-                          ? null
-                          : value))),
+                      value: _phase == 'name lookups' ? null : value))),
           Expanded(
             child: ListView(
               padding: AppConstants.screenPaddingScrollView,
@@ -338,7 +375,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
     }
     lines
       ..writeln('')
-      ..writeln('IP | socket | WS | NB | mDNS | LLMNR | ping | name (source)');
+      ..writeln('IP | socket | NB | mDNS | LLMNR | RPC | name (source)');
     for (final ip in ips) {
       String result(String method) {
         if (_results[method]!.containsKey(ip)) return 'YES';
@@ -353,9 +390,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
           .map((entry) => '${entry.value[ip]!.hostName} (${entry.key})')
           .join(', ');
       lines.writeln('${ip.split('.').last} | ${result("sockets")} | '
-          '${result("WS-Discovery")} | ${result("NetBIOS")} | '
+          '${result("NetBIOS")} | '
           '${result("mDNS")} | ${result("LLMNR")} | '
-          '${result("ping")} | $names');
+          '${result("Windows RPC")} | $names');
     }
     lines
       ..writeln('')

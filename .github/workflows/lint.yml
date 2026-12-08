@@ -37,4 +37,4 @@ jobs:
         run: dart analyze --fatal-infos
 
       - name: Test discovery protocols
-        run: flutter test test/unit-tests/discovery_test.dart
+        run: flutter test test/unit-tests/discovery_test.dart test/unit-tests/windows_names_test.dart test/unit-tests/socket_discovery_test.dart
