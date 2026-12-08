@@ -12,12 +12,14 @@ class TextTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // add a sized box between each button
-    for (int i = 1; i < children.length; i += 2) {
-      children.insert(i, const SizedBox(height: 5));
+    // add a sized box between each child
+    final spacedChildren = <Widget>[];
+    for (int i = 0; i < children.length; i++) {
+      if (i > 0) spacedChildren.add(const SizedBox(height: 8));
+      spacedChildren.add(children[i]);
     }
     return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 3),
+      padding: const EdgeInsets.only(top: 12, bottom: 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (title != null)
           Text(
@@ -25,10 +27,10 @@ class TextTitle extends StatelessWidget {
             style: Theme.of(context).textTheme.headlineSmall,
           ),
         Padding(
-            padding: const EdgeInsets.only(left: 5, top: 0),
+            padding: const EdgeInsets.only(left: 5, top: 8),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: children))
+                children: spacedChildren))
       ]),
     );
   }

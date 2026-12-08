@@ -76,20 +76,15 @@ class _SettingsPageState extends State<SettingsPage> {
         title: Text(widget.title),
       ),
       body: ListView(
-        padding: AppConstants.screenPadding,
+        padding: AppConstants.screenPadding.copyWith(bottom: 32),
         children: [
           TextTitle(
             title: AppLocalizations.of(context)!.settingsAppearanceTitle,
             children: [
               // TextSubtitle can't be used as it is a Stateless widget and getThemeSelector() is Stateful when the theme changes
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(AppLocalizations.of(context)!.settingsThemeSelectorTitle,
-                      style: Theme.of(context).textTheme.titleMedium),
-                  const ThemeSwitcher() //getThemeSelector()
-                ],
-              ),
+              Text(AppLocalizations.of(context)!.settingsThemeSelectorTitle,
+                  style: Theme.of(context).textTheme.titleMedium),
+              const ThemeSwitcher(),
 
               if (wallpaperColorsSupported)
                 SwitchListTile(
