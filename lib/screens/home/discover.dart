@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
@@ -8,7 +7,7 @@ import 'package:simple_wake_on_lan/constants.dart';
 import 'bottom_sheet_form.dart';
 import '../../services/data.dart';
 import '../../services/network.dart';
-import '../../services/discovery_test.dart';
+import '../../services/device_names.dart';
 import '../../services/windows_names.dart';
 import '../../widgets/layout_elements.dart';
 import '../../widgets/universal_ui_components.dart';
@@ -51,47 +50,20 @@ class _DiscoverPageState extends State<DiscoverPage> {
     return subnet == null ? null : ip;
   }
 
-  final Map<String, StreamSubscription<NetworkDevice>> _subscriptions = {};
-  final Map<String, Completer<void>> _scanCompletions = {};
-  final Map<String, Map<String, NetworkDevice>> _results = {
-    'sockets': {},
-    'NetBIOS': {},
-    'mDNS': {},
-    'LLMNR': {},
-    'Windows RPC': {},
-  };
-  final Map<String, String> _socketDetails = {};
-  final List<String> _log = [];
-  final Stopwatch _clock = Stopwatch();
-
-  void _addLog(String line) {
-    final entry = '[${_clock.elapsedMilliseconds} ms] $line';
-    if (!mounted) return;
-    setState(() => _log.add(entry));
-  }
-
-  final Map<String, int> _timings = {};
-  final Map<String, String> _errors = {};
-  final Set<String> _finished = {};
-  String _phase = 'starting';
+  final List<StreamSubscription<NetworkDevice>> _subscriptions = [];
+  final List<Completer<void>> _completions = [];
+  final Map<String, NetworkDevice> _devices = {};
+  final Set<String> _rpcCandidates = {};
   bool _running = false;
+  bool _resolvingNames = false;
   final ValueNotifier<double> _progress = ValueNotifier<double>(0.0);
 
   Future<void> _deviceDiscovery() async {
     setState(() {
-      for (final results in _results.values) {
-        results.clear();
-      }
-      _timings.clear();
-      _errors.clear();
-      _finished.clear();
-      _socketDetails.clear();
-      _log.clear();
-      _clock
-        ..reset()
-        ..start();
-      _phase = 'starting';
+      _devices.clear();
+      _rpcCandidates.clear();
       _running = true;
+      _resolvingNames = false;
     });
     _progress.value = 0.0;
     String? ip;
@@ -100,15 +72,14 @@ class _DiscoverPageState extends State<DiscoverPage> {
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
-        _phase = 'network error: $error';
         _running = false;
       });
+      debugPrint('Could not obtain Wi-Fi address: $error');
       return;
     }
     if (!mounted) return;
     if (ip == null) {
       setState(() {
-        _phase = 'no IPv4 Wi-Fi address';
         _running = false;
       });
       return;
@@ -118,104 +89,80 @@ class _DiscoverPageState extends State<DiscoverPage> {
       if (mounted) _progress.value = value;
     }
 
-    _addLog('own IP $ip, scanning $subnet.1-254 on ${Platform.operatingSystem} '
-        '${Platform.operatingSystemVersion}');
     await _runMethod(
         'sockets',
         findDevicesBySockets(subnet, progress,
-            onDetail: (address, detail) => _socketDetails[address] = detail));
+            onPortResults: (address, results) {
+          if (results[135] == 'open' || results[135] == 'cancelled') {
+            _rpcCandidates.add(address);
+          }
+        }));
     if (!mounted) return;
-    final hosts = _results['sockets']!
-        .keys
+    final hosts = _devices.keys
         .map((address) => int.parse(address.split('.').last))
         .toList();
     if (hosts.isNotEmpty) {
+      setState(() => _resolvingNames = true);
       await Future.wait([
         _runMethod(
-            'NetBIOS',
-            findDevicesByNetbios(ip, subnet,
-                hostSuffixes: hosts, log: _addLog)),
+            'NetBIOS', findDevicesByNetbios(ip, subnet, hostSuffixes: hosts)),
         _runMethod(
             'mDNS',
             findDevicesByUnicastPtr(ip, subnet,
-                port: 5353, label: 'mDNS', hostSuffixes: hosts, log: _addLog)),
+                port: 5353, label: 'mDNS', hostSuffixes: hosts)),
         _runMethod(
             'LLMNR',
             findDevicesByUnicastPtr(ip, subnet,
-                port: 5355, label: 'LLMNR', hostSuffixes: hosts, log: _addLog)),
+                port: 5355, label: 'LLMNR', hostSuffixes: hosts)),
         _runMethod('Windows RPC', _windowsNames()),
       ]);
     }
     if (!mounted) return;
     setState(() {
-      _phase = 'done';
       _running = false;
     });
   }
 
   Future<void> _runMethod(String method, Stream<NetworkDevice> stream) async {
-    if (method == 'sockets') {
-      setState(() => _phase = method);
-    } else {
-      setState(() => _phase = 'name lookups');
-    }
-    _addLog('$method started');
-    _progress.value = 0;
-    final watch = Stopwatch()..start();
     final completion = Completer<void>();
-    _scanCompletions[method] = completion;
-    _subscriptions[method] = stream.listen((device) {
+    _completions.add(completion);
+    late final StreamSubscription<NetworkDevice> subscription;
+    subscription = stream.listen((device) {
       if (!mounted) return;
-      if (method != 'sockets' &&
-          !_results['sockets']!.containsKey(device.ipAddress)) {
-        return;
-      }
       setState(() {
-        final previous = _results[method]![device.ipAddress];
-        if (previous == null || device.hostName.isNotEmpty) {
-          _results[method]![device.ipAddress] = device;
+        final previous = _devices[device.ipAddress];
+        if (method == 'sockets' ||
+            (previous != null &&
+                previous.hostName.isEmpty &&
+                device.hostName.isNotEmpty)) {
+          _devices[device.ipAddress] = device;
         }
       });
     }, onError: (Object error, StackTrace stack) {
-      _addLog('$method ERROR: $error');
-      if (mounted) setState(() => _errors[method] = error.toString());
+      debugPrint('Discovery $method failed: $error');
       if (!completion.isCompleted) completion.complete();
     }, onDone: () {
       if (!completion.isCompleted) completion.complete();
     }, cancelOnError: true);
+    _subscriptions.add(subscription);
     await completion.future;
-    _subscriptions.remove(method);
-    _scanCompletions.remove(method);
-    if (mounted) {
-      setState(() {
-        _timings[method] = watch.elapsedMilliseconds;
-        _finished.add(method);
-        _log.add('[${_clock.elapsedMilliseconds} ms] $method finished in '
-            '${watch.elapsedMilliseconds} ms, found ${_results[method]!.length}');
-      });
-    }
+    _subscriptions.remove(subscription);
+    _completions.remove(completion);
   }
 
   Stream<NetworkDevice> _windowsNames() async* {
-    final candidates = _socketDetails.entries
-        .where((entry) =>
-            entry.value.split(' ').contains('135=open') ||
-            entry.value.split(' ').contains('135=cancelled'))
-        .map((entry) => entry.key)
-        .toList();
-    final results = await Future.wait(candidates.map((address) async {
+    final results = await Future.wait(_rpcCandidates.map((address) async {
       try {
         final name = await lookupWindowsRpcName(address);
-        _addLog('Windows RPC $address: ${name ?? "no hostname advertised"}');
         return name == null
             ? null
             : NetworkDevice(ipAddress: address, hostName: name);
       } on SocketException catch (error) {
-        _addLog('Windows RPC $address: $error');
+        debugPrint('Windows RPC $address: $error');
       } on TimeoutException catch (error) {
-        _addLog('Windows RPC $address: $error');
+        debugPrint('Windows RPC $address: $error');
       } on FormatException catch (error) {
-        _addLog('Windows RPC $address: $error');
+        debugPrint('Windows RPC $address: $error');
       }
       return null;
     }));
@@ -224,27 +171,12 @@ class _DiscoverPageState extends State<DiscoverPage> {
     }
   }
 
-  List<NetworkDevice> get _devices {
-    final merged = Map<String, NetworkDevice>.from(_results['sockets']!);
-    for (final results in _results.values.skip(1)) {
-      for (final device in results.values) {
-        final existing = merged[device.ipAddress];
-        if (existing != null &&
-            existing.hostName.isEmpty &&
-            device.hostName.isNotEmpty) {
-          merged[device.ipAddress] = device;
-        }
-      }
-    }
-    return merged.values.toList()..sort((a, b) => a.compareTo(b));
-  }
-
   @override
   void dispose() {
-    for (final subscription in _subscriptions.values) {
+    for (final subscription in _subscriptions) {
       subscription.cancel();
     }
-    for (final completion in _scanCompletions.values) {
+    for (final completion in _completions) {
       if (!completion.isCompleted) completion.complete();
     }
     _progress.dispose();
@@ -256,12 +188,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(AppLocalizations.of(context)!.discoverTitle),
-        actions: [
-          IconButton(
-              tooltip: 'Copy debug output',
-              icon: const Icon(Icons.copy),
-              onPressed: _copyDebug),
-        ],
       ),
       floatingActionButton: ActionButton(
           onPressed: () => showCustomBottomSheet(
@@ -280,7 +206,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   Widget buildListview() {
-    final devices = _devices;
+    final devices = _devices.values.toList()..sort((a, b) => a.compareTo(b));
     return RefreshIndicator(
       // on refresh call network method and update the list
       onRefresh: () async {
@@ -297,7 +223,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
               child: ValueListenableBuilder<double>(
                   valueListenable: _progress,
                   builder: (context, value, _) => LinearProgressIndicator(
-                      value: _phase == 'name lookups' ? null : value))),
+                      value: _resolvingNames ? null : value))),
           Expanded(
             child: ListView(
               padding: AppConstants.screenPaddingScrollView,
@@ -306,11 +232,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
                   children: [
                     getSubnetInfo(),
                   ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: SelectableText(_debugOutput(),
-                      style: const TextStyle(fontSize: 11)),
                 ),
                 TextTitle(
                   title:
@@ -359,57 +280,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
         ],
       ),
     );
-  }
-
-  String _testReport() {
-    final ips = {for (final results in _results.values) ...results.keys}
-        .toList()
-      ..sort((a, b) =>
-          int.parse(a.split('.').last).compareTo(int.parse(b.split('.').last)));
-    final lines = StringBuffer()
-      ..writeln('TEST phase: $_phase (unique machines: ${ips.length})');
-    for (final method in _results.keys) {
-      lines.writeln('$method: ${_timings[method] ?? "..."} ms, '
-          'found ${_results[method]!.length}'
-          '${_errors.containsKey(method) ? " (${_errors[method]})" : ""}');
-    }
-    lines
-      ..writeln('')
-      ..writeln('IP | socket | NB | mDNS | LLMNR | RPC | name (source)');
-    for (final ip in ips) {
-      String result(String method) {
-        if (_results[method]!.containsKey(ip)) return 'YES';
-        if (!_finished.contains(method)) return '...';
-        if (_errors.containsKey(method)) return 'error';
-        return 'no';
-      }
-
-      final named = _results.entries
-          .where((entry) => entry.value[ip]?.hostName.isNotEmpty == true);
-      final names = named
-          .map((entry) => '${entry.value[ip]!.hostName} (${entry.key})')
-          .join(', ');
-      lines.writeln('${ip.split('.').last} | ${result("sockets")} | '
-          '${result("NetBIOS")} | '
-          '${result("mDNS")} | ${result("LLMNR")} | '
-          '${result("Windows RPC")} | $names');
-    }
-    lines
-      ..writeln('')
-      ..writeln('Socket details per host:');
-    for (final entry in _socketDetails.entries) {
-      lines.writeln('${entry.key}: ${entry.value}');
-    }
-    return lines.toString();
-  }
-
-  String _debugOutput() => '${_testReport()}\nLog:\n${_log.join('\n')}';
-
-  Future<void> _copyDebug() async {
-    await Clipboard.setData(ClipboardData(text: _debugOutput()));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Debug output copied to clipboard')));
   }
 
   Widget getSubnetInfo() {

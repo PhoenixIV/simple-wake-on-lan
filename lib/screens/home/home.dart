@@ -223,8 +223,8 @@ class _HomePageState extends State<HomePage> {
 
   /// callback function for updating the list of devices
   /// [devices] is the list of devices
-  /// [deviceId] is the changed device id. This devices gets pinged additionally to the background timer to get the current status.
-  /// If it is set to null, no device gets pinged (e.g. if device gets deleted, this devices doesn't need to get pinged)
+  /// [deviceId] is checked immediately in addition to the background timer.
+  /// If it is null (for example after deletion), no device is checked.
   updateDevicesList(List<StorageDevice> devices, String? deviceId) {
     setState(() {
       _devicesRaw = devices;
