@@ -38,8 +38,8 @@ Stream<NetworkDevice> findDevicesInNetwork(
         if (message is double) {
           progressCallback(message);
         } else if (message is List) {
-          controller.add(
-              NetworkDevice(ipAddress: message[0], hostName: message[1]));
+          controller
+              .add(NetworkDevice(ipAddress: message[0], hostName: message[1]));
         } else {
           // scan finished
           stop();
