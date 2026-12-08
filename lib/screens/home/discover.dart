@@ -6,6 +6,7 @@ import 'package:network_info_plus/network_info_plus.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'bottom_sheet_form.dart';
+import '../../services/arp_lookup.dart';
 import '../../services/data.dart';
 import '../../services/network.dart';
 import '../../services/discovery_test.dart';
@@ -73,6 +74,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
   final Map<String, int> _timings = {};
   final Map<String, String> _errors = {};
   final Set<String> _finished = {};
+  ArpLookupResult? _arp;
+  int? _arpMs;
   String _phase = 'starting';
   bool _running = false;
   final ValueNotifier<double> _progress = ValueNotifier<double>(0.0);
@@ -85,6 +88,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
       _timings.clear();
       _errors.clear();
       _finished.clear();
+      _arp = null;
+      _arpMs = null;
       _socketDetails.clear();
       _log.clear();
       _clock
@@ -125,6 +130,15 @@ class _DiscoverPageState extends State<DiscoverPage> {
         findDevicesBySockets(subnet, progress,
             onDetail: (address, detail) => _socketDetails[address] = detail));
     if (!mounted) return;
+    setState(() => _phase = 'MAC lookup');
+    final arpWatch = Stopwatch()..start();
+    final arp = await readArpTable();
+    if (!mounted) return;
+    setState(() {
+      _arp = arp;
+      _arpMs = arpWatch.elapsedMilliseconds;
+    });
+    _addLog('MAC cache ${arp.status} in $_arpMs ms');
     final hosts = _results['sockets']!
         .keys
         .map((address) => int.parse(address.split('.').last))
@@ -373,9 +387,22 @@ class _DiscoverPageState extends State<DiscoverPage> {
           'found ${_results[method]!.length}'
           '${_errors.containsKey(method) ? " (${_errors[method]})" : ""}');
     }
+    final arp = _arp;
+    if (arp == null) {
+      lines.writeln('MAC cache: pending');
+    } else if (arp.status != 'available') {
+      lines.writeln('MAC cache: ${arp.status}, $_arpMs ms');
+    } else {
+      final count =
+          _results['sockets']!.keys.where(arp.addresses.containsKey).length;
+      lines.writeln('MAC cache: available, $count/'
+          '${_results['sockets']!.length} MACs, $_arpMs ms');
+    }
     lines
+      ..writeln('MACs are cached and may be stale or represent a proxy; '
+          'verify before use.')
       ..writeln('')
-      ..writeln('IP | socket | NB | mDNS | LLMNR | RPC | name (source)');
+      ..writeln('IP | socket | NB | mDNS | LLMNR | RPC | name (source) | MAC');
     for (final ip in ips) {
       String result(String method) {
         if (_results[method]!.containsKey(ip)) return 'YES';
@@ -392,7 +419,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
       lines.writeln('${ip.split('.').last} | ${result("sockets")} | '
           '${result("NetBIOS")} | '
           '${result("mDNS")} | ${result("LLMNR")} | '
-          '${result("Windows RPC")} | $names');
+          '${result("Windows RPC")} | $names | ${arp?.addresses[ip] ?? "-"}');
     }
     lines
       ..writeln('')

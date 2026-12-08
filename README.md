@@ -47,6 +47,13 @@ over a network while it is sleeping. This project aims to make the process of wa
 - Simple interface to send Wake On Lan packets
 - Export and import user data as a `json` file (see below)
 
+The discovery comparison also tries to read the local ARP cache after the
+socket scan to report MAC addresses. This is best effort: Android 10 and newer
+restrict access to `/proc/net`, and this lookup is unsupported on iOS. Cache
+entries can be missing, stale, or represent a proxy; verify the target's
+actual wake-capable network adapter MAC address before using it. Sleeping
+devices may not appear in a scan, so their MAC address must be recorded while
+awake or entered manually.
 
 The app stores the added devices in a `json` file which can be exported and imported within the app UI. An example of the file structure is shown below:
 ```json
