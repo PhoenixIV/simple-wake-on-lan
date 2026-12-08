@@ -10,9 +10,9 @@ import 'package:wake_on_lan/wake_on_lan.dart';
 import 'data.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 
-// Number of parallel pings. The scan runs in a background isolate, so a high
-// value only costs CPU time off the UI thread.
-const _scanConcurrency = 50;
+// Number of parallel pings. Every ping spawns a process, which can briefly
+// stall the whole app process, so this is kept moderate to avoid UI jank.
+const _scanConcurrency = 12;
 
 /// Scans the /24 subnet in a background isolate to keep the UI responsive.
 Stream<NetworkDevice> findDevicesInNetwork(
@@ -70,6 +70,7 @@ Future<void> _scanSubnet(List<Object?> args) async {
 
   var nextIndex = 1;
   var done = 0;
+  var lastPercent = 0;
 
   Future<void> worker() async {
     while (nextIndex <= 254) {
@@ -89,7 +90,12 @@ Future<void> _scanSubnet(List<Object?> args) async {
           break;
         }
       }
-      sendPort.send(++done / 254);
+      // report progress in 1% steps only
+      final percent = ++done * 100 ~/ 254;
+      if (percent != lastPercent) {
+        lastPercent = percent;
+        sendPort.send(done / 254);
+      }
     }
   }
 
