@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
@@ -55,8 +56,20 @@ class _DiscoverPageState extends State<DiscoverPage> {
     'sockets': {},
     'WS-Discovery': {},
     'NetBIOS': {},
+    'mDNS': {},
+    'LLMNR': {},
     'ping': {},
   };
+  final Map<String, String> _socketDetails = {};
+  final List<String> _log = [];
+  final Stopwatch _clock = Stopwatch();
+
+  void _addLog(String line) {
+    final entry = '[${_clock.elapsedMilliseconds} ms] $line';
+    if (!mounted) return;
+    setState(() => _log.add(entry));
+  }
+
   final Map<String, int> _timings = {};
   final Map<String, String> _errors = {};
   final Set<String> _finished = {};
@@ -72,6 +85,11 @@ class _DiscoverPageState extends State<DiscoverPage> {
       _timings.clear();
       _errors.clear();
       _finished.clear();
+      _socketDetails.clear();
+      _log.clear();
+      _clock
+        ..reset()
+        ..start();
       _phase = 'starting';
       _running = true;
     });
@@ -100,7 +118,12 @@ class _DiscoverPageState extends State<DiscoverPage> {
       if (mounted) _progress.value = value;
     }
 
-    await _runMethod('sockets', findDevicesBySockets(subnet, progress));
+    _addLog('own IP $ip, scanning $subnet.1-254 on ${Platform.operatingSystem} '
+        '${Platform.operatingSystemVersion}');
+    await _runMethod(
+        'sockets',
+        findDevicesBySockets(subnet, progress,
+            onDetail: (address, detail) => _socketDetails[address] = detail));
     if (!mounted) return;
     if (Platform.isIOS) {
       setState(() {
@@ -108,10 +131,19 @@ class _DiscoverPageState extends State<DiscoverPage> {
         _finished.add('WS-Discovery');
       });
     } else {
-      await _runMethod('WS-Discovery', findDevicesByWsDiscovery(ip, subnet));
+      await _runMethod(
+          'WS-Discovery', findDevicesByWsDiscovery(ip, subnet, log: _addLog));
     }
     if (!mounted) return;
-    await _runMethod('NetBIOS', findDevicesByNetbios(ip, subnet));
+    await _runMethod('NetBIOS', findDevicesByNetbios(ip, subnet, log: _addLog));
+    await _runMethod(
+        'mDNS',
+        findDevicesByUnicastPtr(ip, subnet,
+            port: 5353, label: 'mDNS', log: _addLog));
+    await _runMethod(
+        'LLMNR',
+        findDevicesByUnicastPtr(ip, subnet,
+            port: 5355, label: 'LLMNR', log: _addLog));
     if (!mounted) return;
     await _runMethod('ping', findDevicesInNetwork(subnet, progress));
     if (!mounted) return;
@@ -123,6 +155,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   Future<void> _runMethod(String method, Stream<NetworkDevice> stream) async {
     setState(() => _phase = method);
+    _addLog('$method started');
     _progress.value = 0;
     final watch = Stopwatch()..start();
     final completion = Completer<void>();
@@ -136,6 +169,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
         }
       });
     }, onError: (Object error, StackTrace stack) {
+      _addLog('$method ERROR: $error');
       if (mounted) setState(() => _errors[method] = error.toString());
       if (!completion.isCompleted) completion.complete();
     }, onDone: () {
@@ -148,6 +182,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
       setState(() {
         _timings[method] = watch.elapsedMilliseconds;
         _finished.add(method);
+        _log.add('[${_clock.elapsedMilliseconds} ms] $method finished in '
+            '${watch.elapsedMilliseconds} ms, found ${_results[method]!.length}');
       });
     }
   }
@@ -181,6 +217,12 @@ class _DiscoverPageState extends State<DiscoverPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(AppLocalizations.of(context)!.discoverTitle),
+        actions: [
+          IconButton(
+              tooltip: 'Copy debug output',
+              icon: const Icon(Icons.copy),
+              onPressed: _copyDebug),
+        ],
       ),
       floatingActionButton: ActionButton(
           onPressed: () => showCustomBottomSheet(
@@ -230,7 +272,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
                 ),
                 Padding(
                   padding: const EdgeInsets.all(8),
-                  child: Text(_testReport()),
+                  child: SelectableText(_debugOutput(),
+                      style: const TextStyle(fontSize: 11)),
                 ),
                 TextTitle(
                   title:
@@ -293,14 +336,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
           'found ${_results[method]!.length}'
           '${_errors.containsKey(method) ? " (${_errors[method]})" : ""}');
     }
-    if (['sockets', 'WS-Discovery', 'NetBIOS']
-        .every((method) => _timings.containsKey(method))) {
-      lines.writeln('Fast methods sequential total: '
-          '${_timings['sockets']! + _timings['WS-Discovery']! + _timings['NetBIOS']!} ms');
-    }
     lines
       ..writeln('')
-      ..writeln('IP | socket | WS | NB | ping | name (source)');
+      ..writeln('IP | socket | WS | NB | mDNS | LLMNR | ping | name (source)');
     for (final ip in ips) {
       String result(String method) {
         if (_results[method]!.containsKey(ip)) return 'YES';
@@ -316,9 +354,25 @@ class _DiscoverPageState extends State<DiscoverPage> {
           .join(', ');
       lines.writeln('${ip.split('.').last} | ${result("sockets")} | '
           '${result("WS-Discovery")} | ${result("NetBIOS")} | '
+          '${result("mDNS")} | ${result("LLMNR")} | '
           '${result("ping")} | $names');
     }
+    lines
+      ..writeln('')
+      ..writeln('Socket details per host:');
+    for (final entry in _socketDetails.entries) {
+      lines.writeln('${entry.key}: ${entry.value}');
+    }
     return lines.toString();
+  }
+
+  String _debugOutput() => '${_testReport()}\nLog:\n${_log.join('\n')}';
+
+  Future<void> _copyDebug() async {
+    await Clipboard.setData(ClipboardData(text: _debugOutput()));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Debug output copied to clipboard')));
   }
 
   Widget getSubnetInfo() {
