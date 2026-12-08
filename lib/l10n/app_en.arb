@@ -183,7 +183,7 @@
   "settingsWallpaperColors": "Use wallpaper colors",
   "settingsWallpaperColorsDescription": "Match the app's colors to your wallpaper (Android 12 and newer). Turn off to use the default colors.",
   "settingsThoroughDiscovery": "Thorough discovery",
-  "settingsThoroughDiscoveryDescription": "Also use ICMP to discover devices. Discovery may take longer.",
+  "settingsThoroughDiscoveryDescription": "Also ping every address to find devices that have no open ports. This finds more devices, but the scan will take noticeably longer.",
   "settingsAppDataTitle": "App Data",
   "settingsExport": "Export",
   "settingsImport": "Import",

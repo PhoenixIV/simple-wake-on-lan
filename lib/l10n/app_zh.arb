@@ -183,7 +183,7 @@
   "settingsWallpaperColors": "使用壁纸颜色",
   "settingsWallpaperColorsDescription": "让应用颜色与壁纸保持一致（Android 12 及更高版本）。关闭后使用默认颜色。",
   "settingsThoroughDiscovery": "全面发现",
-  "settingsThoroughDiscoveryDescription": "同时使用 ICMP 发现设备。发现过程可能需要更长时间。",
+  "settingsThoroughDiscoveryDescription": "同时对每个地址执行 ping，以发现没有开放端口的设备。可以发现更多设备，但扫描会明显更慢。",
   "settingsAppDataTitle": "应用数据",
   "settingsExport": "导出",
   "settingsImport": "导入",
