@@ -34,4 +34,26 @@ void main() {
     expect(stored.deviceType, DeviceTypes.printer);
     expect(stored.toNetworkDevice().deviceType, DeviceTypes.printer);
   });
+
+  test('imported legacy types migrate without changing recognized types', () {
+    final devices = DeviceStorage.parseDevices('''
+      [
+        {"id":"1","hostName":"Old device","ipAddress":"192.168.1.1",
+         "macAddress":"00:11:22:33:44:55","wolPort":9,
+         "modified":"2024-01-01T00:00:00Z","deviceType":"other"},
+        {"id":"2","hostName":"Desktop","ipAddress":"192.168.1.2",
+         "macAddress":"00:11:22:33:44:66","wolPort":7,
+         "modified":"2024-01-01T00:00:00Z","deviceType":"desktop"}
+      ]
+    ''');
+    expect(devices.first.deviceType, DeviceTypes.generic);
+    expect(devices.first.toJson()['deviceType'], 'generic');
+    expect(devices.first.id, '1');
+    expect(devices.first.hostName, 'Old device');
+    expect(devices.first.ipAddress, '192.168.1.1');
+    expect(devices.first.macAddress, '00:11:22:33:44:55');
+    expect(devices.first.wolPort, 9);
+    expect(devices.last.deviceType, DeviceTypes.desktop);
+    expect(devices.last.toJson()['deviceType'], 'desktop');
+  });
 }

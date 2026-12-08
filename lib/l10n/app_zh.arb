@@ -171,7 +171,7 @@
   "deviceChoiceIOT": "智能设备",
   "deviceChoiceTv": "电视",
   "deviceChoiceMobile": "手机",
-  "deviceChoiceOther": "其他",
+  "deviceChoiceGeneric": "通用",
   "@SETTINGS": {},
   "settingsAppearanceTitle": "外观",
   "settingsThemeSelectorTitle": "主题",

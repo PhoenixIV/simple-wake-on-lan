@@ -70,8 +70,10 @@ the target is outside it, only direct packets are sent and the app reports this.
 [MAC address discovery investigation](docs/mac-discovery.md)
 
 The app stores the added devices in a `json` file which can be exported and
-imported within the app UI. Devices without a recognized `deviceType` use the
-default desktop icon. An example of the file structure is shown below:
+imported within the app UI. The default device type is Generic; existing and
+imported `other` types, as well as missing or unrecognized types, use Generic.
+Recognized types such as `desktop` are preserved. An example of the file
+structure is shown below:
 ```json
 [
   {

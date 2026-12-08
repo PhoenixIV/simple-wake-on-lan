@@ -171,7 +171,7 @@
   "deviceChoiceIOT": "Smart Device",
   "deviceChoiceTv": "TV",
   "deviceChoiceMobile": "Mobile",
-  "deviceChoiceOther": "Other",
+  "deviceChoiceGeneric": "Generic",
   "@SETTINGS": {},
   "settingsAppearanceTitle": "Appearance",
   "settingsThemeSelectorTitle": "Theme",

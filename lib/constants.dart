@@ -81,6 +81,12 @@ class AppConstants {
     return <CustomChoiceChip<String>>[
       CustomChoiceChip(
           label: context != null
+              ? AppLocalizations.of(context)!.deviceChoiceGeneric
+              : null,
+          icon: Icons.device_hub,
+          value: DeviceTypes.generic),
+      CustomChoiceChip(
+          label: context != null
               ? AppLocalizations.of(context)!.deviceChoiceServer
               : null,
           icon: Icons.storage_rounded,
@@ -127,12 +133,6 @@ class AppConstants {
               : null,
           icon: Icons.phone_iphone,
           value: DeviceTypes.mobile),
-      CustomChoiceChip(
-          label: context != null
-              ? AppLocalizations.of(context)!.deviceChoiceOther
-              : null,
-          icon: Icons.tune_rounded,
-          value: DeviceTypes.other),
     ];
   }
 

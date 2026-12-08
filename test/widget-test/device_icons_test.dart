@@ -28,16 +28,19 @@ void main() {
       home: Scaffold(body: form),
     ));
 
-    final desktop = find.ancestor(
-        of: find.text('Desktop'), matching: find.byType(ChoiceChip));
+    final generic = find.ancestor(
+        of: find.text('Generic'), matching: find.byType(ChoiceChip));
     final laptop = find.ancestor(
         of: find.text('Laptop'), matching: find.byType(ChoiceChip));
-    await tester.ensureVisible(desktop);
+    expect(
+        AppConstants().getChipsDeviceTypes().first.value, DeviceTypes.generic);
+    expect(find.text('Other'), findsNothing);
+    await tester.ensureVisible(generic);
     await tester.pumpAndSettle();
-    expect(tester.widget<ChoiceChip>(desktop).selected, isTrue);
-    await tester.tap(desktop);
+    expect(tester.widget<ChoiceChip>(generic).selected, isTrue);
+    await tester.tap(generic);
     await tester.pump();
-    expect(tester.widget<ChoiceChip>(desktop).selected, isTrue);
+    expect(tester.widget<ChoiceChip>(generic).selected, isTrue);
     expect(form.getDevice.deviceType, DeviceTypes.defaultType);
 
     await tester.tap(laptop);
@@ -78,11 +81,11 @@ void main() {
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(body: form),
     ));
-    final desktop = find.ancestor(
-        of: find.text('Desktop'), matching: find.byType(ChoiceChip));
-    await tester.ensureVisible(desktop);
+    final generic = find.ancestor(
+        of: find.text('Generic'), matching: find.byType(ChoiceChip));
+    await tester.ensureVisible(generic);
     await tester.pumpAndSettle();
-    expect(tester.widget<ChoiceChip>(desktop).selected, isTrue);
+    expect(tester.widget<ChoiceChip>(generic).selected, isTrue);
     expect(form.getDevice.deviceType, DeviceTypes.defaultType);
   });
 
@@ -97,7 +100,7 @@ void main() {
           ]),
         ),
       ));
-      expect(find.byIcon(Icons.desktop_mac_rounded), findsNWidgets(2));
+      expect(find.byIcon(Icons.device_hub), findsNWidgets(2));
       final indicators =
           tester.widgetList<Icon>(find.byIcon(Icons.brightness_1));
       expect(
