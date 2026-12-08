@@ -45,7 +45,7 @@ void main() {
         isFalse);
     expect(
         find.text(
-            'Also ping every address to find devices that have no open ports. This finds more devices, but the scan will take noticeably longer.'),
+            'Also ping every address, which may reveal devices without open ports. The scan will take noticeably longer.'),
         findsOneWidget);
 
     await tester.tap(find.byType(SwitchListTile));
@@ -68,7 +68,7 @@ void main() {
     await tester.pumpWidget(settingsApp(locale: const Locale('zh')));
     await tester.pumpAndSettle();
     expect(find.text('全面发现'), findsOneWidget);
-    expect(find.text('同时对每个地址执行 ping，以发现没有开放端口的设备。可以发现更多设备，但扫描会明显更慢。'), findsOneWidget);
+    expect(find.text('同时对每个地址执行 ping，可能会发现没有开放端口的设备。扫描会明显更慢。'), findsOneWidget);
     expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
         isFalse);
     await tester.tap(find.byType(SwitchListTile));
