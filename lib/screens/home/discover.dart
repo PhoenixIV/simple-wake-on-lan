@@ -48,26 +48,22 @@ class _DiscoverPageState extends State<DiscoverPage> {
   // variables for discovering network devices and showing the progress in the ui
   StreamSubscription<NetworkDevice>? _subscription;
   final List<NetworkDevice> _devices = [];
-  double _progress = 0.0;
+  // only the progress bar listens to this, so the page isn't rebuilt per ping
+  final ValueNotifier<double> _progress = ValueNotifier<double>(0.0);
 
   // method to discover devices on the network
   Future<void> _deviceDiscovery() async {
     setState(() {
       _devices.clear();
-      _progress = 0.0;
     });
+    _progress.value = 0.0;
 
     final subnet = await _subnetFuture;
     if (!mounted || subnet == null) return;
 
     final stream = findDevicesInNetwork(subnet, (progress) {
-      if (!mounted) {
-        // Exit the loop if the widget is no longer mounted.
-        return;
-      }
-      setState(() {
-        _progress = progress;
-      });
+      if (!mounted) return;
+      _progress.value = progress;
     });
 
     _subscription = stream.listen((device) {
@@ -92,6 +88,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
   @override
   void dispose() {
     _subscription?.cancel();
+    _progress.dispose();
     super.dispose();
   }
 
@@ -131,7 +128,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
         children: [
           Visibility(
               visible: _subscription != null,
-              child: LinearProgressIndicator(value: _progress)),
+              child: ValueListenableBuilder<double>(
+                  valueListenable: _progress,
+                  builder: (context, value, _) =>
+                      LinearProgressIndicator(value: value))),
           Expanded(
             child: ListView(
               padding: AppConstants.screenPaddingScrollView,

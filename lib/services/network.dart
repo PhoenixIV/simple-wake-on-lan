@@ -15,7 +15,8 @@ Stream<NetworkDevice> findDevicesInNetwork(
   late final StreamController<NetworkDevice> controller;
   var cancelled = false;
   var progress = 0;
-  const step = 25;
+  // limited number of parallel ping processes to keep the device responsive
+  const step = 10;
 
   /* Recursive function which pings a single device and schedules the next ping
     step ips away from the current as long as this ip is still within the subnet */
