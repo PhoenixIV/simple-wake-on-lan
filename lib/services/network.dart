@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:isolate';
+import 'dart:ui' as ui;
 
 import 'package:dart_ping/dart_ping.dart';
 import 'package:flutter/material.dart';
@@ -8,70 +10,91 @@ import 'package:wake_on_lan/wake_on_lan.dart';
 import 'data.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 
+// Number of parallel pings. The scan runs in a background isolate, so a high
+// value only costs CPU time off the UI thread.
+const _scanConcurrency = 50;
+
+/// Scans the /24 subnet in a background isolate to keep the UI responsive.
 Stream<NetworkDevice> findDevicesInNetwork(
   String networkPrefix,
   void Function(double) progressCallback,
 ) {
   late final StreamController<NetworkDevice> controller;
-  var cancelled = false;
-  var progress = 0;
-  // limited number of parallel ping processes to keep the device responsive
-  const step = 10;
+  ReceivePort? receivePort;
+  Isolate? isolate;
 
-  /* Recursive function which pings a single device and schedules the next ping
-    step ips away from the current as long as this ip is still within the subnet */
-  void pingDevice(int index) async {
-    if (cancelled) return;
-    final address = '$networkPrefix.$index';
-    final ping = Ping(address, count: 1, timeout: AppConstants.homePingTimeout);
-
-    // Wait for the current ping to complete
-    await for (final response in ping.stream) {
-      if (response.response != null && response.error == null) {
-        // try to get the hostname of the device
-        String host = "";
-        try {
-          await InternetAddress(address)
-              .reverse()
-              .then((value) => host = value.host);
-        } on SocketException {
-          host = "";
-        }
-        if (cancelled) return;
-        controller.add(NetworkDevice(ipAddress: address, hostName: host));
-        break;
-      }
-    }
-
-    if (cancelled) return;
-
-    // Increase the progress variable and report the result to the UI
-    final progressPercent = ++progress / 254;
-    progressCallback(progressPercent);
-
-    // Close the stream once every address has been checked
-    if (progress >= 254) {
-      controller.close();
-      return;
-    }
-
-    // Schedule the next ping
-    if (index + step <= 254) {
-      pingDevice(index + step);
-    }
+  void stop() {
+    receivePort?.close();
+    receivePort = null;
+    isolate?.kill(priority: Isolate.immediate);
+    isolate = null;
   }
 
-  // Start pinging only once the stream is listened to; stop when cancelled.
   controller = StreamController<NetworkDevice>(
-    onListen: () {
-      for (int i = 1; i <= step; i++) {
-        pingDevice(i);
+    onListen: () async {
+      final port = ReceivePort();
+      receivePort = port;
+      port.listen((message) {
+        if (message is double) {
+          progressCallback(message);
+        } else if (message is List) {
+          controller.add(
+              NetworkDevice(ipAddress: message[0], hostName: message[1]));
+        } else {
+          // scan finished
+          stop();
+          controller.close();
+        }
+      });
+      final spawned =
+          await Isolate.spawn(_scanSubnet, [port.sendPort, networkPrefix]);
+      if (receivePort == null) {
+        // cancelled while the isolate was starting
+        spawned.kill(priority: Isolate.immediate);
+      } else {
+        isolate = spawned;
       }
     },
-    onCancel: () => cancelled = true,
+    onCancel: stop,
   );
 
   return controller.stream;
+}
+
+/// Isolate entry point: pings all addresses of the subnet with limited
+/// concurrency and reports devices ([ip, hostname]) and progress (double).
+Future<void> _scanSubnet(List<Object?> args) async {
+  final sendPort = args[0] as SendPort;
+  final prefix = args[1] as String;
+  ui.DartPluginRegistrant.ensureInitialized();
+
+  var nextIndex = 1;
+  var done = 0;
+
+  Future<void> worker() async {
+    while (nextIndex <= 254) {
+      final address = '$prefix.${nextIndex++}';
+      final ping =
+          Ping(address, count: 1, timeout: AppConstants.homePingTimeout);
+
+      await for (final response in ping.stream) {
+        if (response.response != null && response.error == null) {
+          String host = "";
+          try {
+            host = (await InternetAddress(address).reverse()).host;
+          } on SocketException {
+            host = "";
+          }
+          sendPort.send([address, host]);
+          break;
+        }
+      }
+      sendPort.send(++done / 254);
+    }
+  }
+
+  await Future.wait(List.generate(_scanConcurrency, (_) => worker()));
+  sendPort.send(null);
 }
 
 /// sends the magic packet to the [device] that should receive a magic wol package in order to get woken up
