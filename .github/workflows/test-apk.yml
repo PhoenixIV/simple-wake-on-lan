@@ -11,6 +11,9 @@ concurrency:
   group: test-apk-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   test-apk:
     runs-on: ubuntu-latest
@@ -38,3 +41,19 @@ jobs:
           name: test-apk-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 14
+      # Publish as pre-release so tools like Obtainium can install/update it
+      - name: Publish test pre-release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-debug.apk simple-wol-test-${GITHUB_RUN_NUMBER}.apk
+          gh release create "test-${GITHUB_RUN_NUMBER}" "simple-wol-test-${GITHUB_RUN_NUMBER}.apk" \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Test build #${GITHUB_RUN_NUMBER} (${BRANCH})" \
+            --notes "Debug build of branch \`${BRANCH}\` at ${GITHUB_SHA}"
+          # keep only the 5 newest test pre-releases
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("test-"))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' \
+            | xargs -r -n1 gh release delete --yes --cleanup-tag
