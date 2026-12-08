@@ -183,7 +183,7 @@
   "settingsWallpaperColors": "Use wallpaper colors",
   "settingsWallpaperColorsDescription": "Match the app's colors to your wallpaper (Android 12 and newer). Turn off to use the default colors.",
   "settingsThoroughDiscovery": "Thorough discovery",
-  "settingsThoroughDiscoveryDescription": "Also ping every address, which may reveal devices without open ports. The scan will take noticeably longer.",
+  "settingsThoroughDiscoveryDescription": "Normally the app looks for devices by trying to connect to common ports. With this on, it also pings every address. That may reveal devices without open ports, but the scan will take noticeably longer.",
   "settingsAppDataTitle": "App Data",
   "settingsExport": "Export",
   "settingsImport": "Import",
