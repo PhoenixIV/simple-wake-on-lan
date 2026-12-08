@@ -47,6 +47,12 @@ over a network while it is sleeping. This project aims to make the process of wa
 - Simple interface to send Wake On Lan packets
 - Export and import user data as a `json` file (see below)
 
+Discovery scans the Wi-Fi IPv4 /24 subnet using TCP connections to ports 445,
+135, 3389, 5357, 80 and 22. An accepted or refused connection counts as a
+response. Device names are looked up when available; they and the MAC address
+may still need to be entered manually. Status checks use the same TCP probes,
+so firewalls or silent devices can affect the result.
+
 [MAC address discovery investigation](docs/mac-discovery.md)
 
 The app stores the added devices in a `json` file which can be exported and imported within the app UI. An example of the file structure is shown below:

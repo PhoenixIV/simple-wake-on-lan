@@ -19,7 +19,7 @@ const _refusedCodes = [111, 61, 10061];
 Stream<NetworkDevice> findDevicesBySockets(
   String networkPrefix,
   void Function(double) progressCallback, {
-  void Function(String ip, String detail)? onDetail,
+  void Function(String ip, Map<int, String> results)? onPortResults,
 }) {
   late final StreamController<NetworkDevice> controller;
   ReceivePort? receivePort;
@@ -39,8 +39,13 @@ Stream<NetworkDevice> findDevicesBySockets(
       port.listen((message) {
         if (message is double) {
           progressCallback(message);
+        } else if (message is List && message.length == 2) {
+          controller.addError(StateError('Socket scan failed: ${message[0]}'),
+              StackTrace.fromString(message[1]));
+          stop();
+          controller.close();
         } else if (message is List) {
-          onDetail?.call(message[0], message[2]);
+          onPortResults?.call(message[0], Map<int, String>.from(message[2]));
           controller
               .add(NetworkDevice(ipAddress: message[0], hostName: message[1]));
         } else {
@@ -48,8 +53,19 @@ Stream<NetworkDevice> findDevicesBySockets(
           controller.close();
         }
       });
-      final spawned = await Isolate.spawn(
-          _scanSubnetSockets, [port.sendPort, networkPrefix]);
+      Isolate spawned;
+      try {
+        spawned = await Isolate.spawn(
+            _scanSubnetSockets, [port.sendPort, networkPrefix],
+            onError: port.sendPort);
+      } on Object catch (error, stack) {
+        if (receivePort != null) {
+          controller.addError(error, stack);
+          stop();
+          await controller.close();
+        }
+        return;
+      }
       if (receivePort == null) {
         spawned.kill(priority: Isolate.immediate);
       } else {
@@ -131,24 +147,22 @@ Future<void> _scanSubnetSockets(List<Object?> args) async {
       final results = await probeSocketHost(address, _socketPorts);
       if (results.any((r) => r == 'open' || r == 'refused')) {
         String host = "";
-        String dns;
         try {
           host = (await InternetAddress(address)
                   .reverse()
                   .timeout(const Duration(seconds: 2)))
               .host;
           if (host == address) host = '';
-          dns = 'reverse DNS: ${host.isEmpty ? "no name" : host}';
         } on SocketException catch (e) {
-          dns = 'reverse DNS failed: ${e.message}';
+          debugPrint('Reverse DNS for $address failed: ${e.message}');
         } on TimeoutException {
-          dns = 'reverse DNS timed out';
+          debugPrint('Reverse DNS for $address timed out');
         }
-        final ports = [
+        final ports = {
           for (var i = 0; i < _socketPorts.length; i++)
-            '${_socketPorts[i]}=${results[i]}'
-        ].join(' ');
-        sendPort.send([address, host, '$ports; $dns']);
+            _socketPorts[i]: results[i]
+        };
+        sendPort.send([address, host, ports]);
       }
       final percent = ++done * 100 ~/ 254;
       if (percent != lastPercent) {
@@ -282,32 +296,3 @@ Stream<List<Message>> sendWolAndGetMessages(
     yield messages;
   }
 }
-
-/// Playground: Test different Discover methods
-
-// void findDevicesMDNS() async {
-//   const String name = '_dartobservatory._tcp.local';
-//   final MDnsClient client = MDnsClient();
-//   // Start the client with default options.
-//   await client.start();
-//
-//   // Get the PTR record for the service.
-//   await for (final PtrResourceRecord ptr in client
-//       .lookup<PtrResourceRecord>(ResourceRecordQuery.serverPointer(name))) {
-//     // Use the domainName from the PTR record to get the SRV record,
-//     // which will have the port and local hostname.
-//     // Note that duplicate messages may come through, especially if any
-//     // other mDNS queries are running elsewhere on the machine.
-//     await for (final SrvResourceRecord srv in client.lookup<SrvResourceRecord>(
-//         ResourceRecordQuery.service(ptr.domainName))) {
-//       // Domain name will be something like "io.flutter.example@some-iphone.local._dartobservatory._tcp.local"
-//       final String bundleId =
-//           ptr.domainName; //.substring(0, ptr.domainName.indexOf('@'));
-//       // print('Dart observatory instance found at '
-//       //     '${srv.target}:${srv.port} for "$bundleId".');
-//     }
-//   }
-//   client.stop();
-//
-//   // print('Done.');
-// }
