@@ -45,7 +45,7 @@ void main() {
         isFalse);
     expect(
         find.text(
-            'Also use ICMP to discover devices. Discovery may take longer.'),
+            'Also ping every address to find devices that have no open ports. This finds more devices, but the scan will take noticeably longer.'),
         findsOneWidget);
 
     await tester.tap(find.byType(SwitchListTile));
