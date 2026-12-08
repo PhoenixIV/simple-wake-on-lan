@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:simple_wake_on_lan/screens/home/discover.dart';
 import 'package:simple_wake_on_lan/services/data.dart';
+import 'package:simple_wake_on_lan/widgets/layout_elements.dart';
 
 void main() {
   testWidgets('refresh cancels a scan and dispose cancels its replacement',
@@ -153,12 +154,29 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('10.0.0.2'), findsOneWidget);
+    final deviceCard = find.byType(DeviceCard);
+    expect(
+        tester
+            .widget<ListTile>(find.descendant(
+              of: deviceCard,
+              matching: find.byType(ListTile),
+            ))
+            .leading,
+        isNull);
     expect(requested, [2]);
     expect(find.text('NAS'), findsNothing);
 
     name.complete();
     await tester.pump();
     expect(find.text('NAS'), findsOneWidget);
+    expect(
+        tester
+            .widget<ListTile>(find.descendant(
+              of: deviceCard,
+              matching: find.byType(ListTile),
+            ))
+            .leading,
+        isNull);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
 
     reverse.complete('later-name');

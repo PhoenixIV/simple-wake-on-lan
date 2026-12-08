@@ -153,6 +153,7 @@ class DeviceCard extends StatelessWidget {
   final String? title, subtitle, deviceType;
   final Widget? trailing;
   final bool? isOnline;
+  final bool showIcon;
 
   const DeviceCard(
       {super.key,
@@ -161,7 +162,8 @@ class DeviceCard extends StatelessWidget {
       this.subtitle,
       this.deviceType,
       this.trailing,
-      this.isOnline});
+      this.isOnline,
+      this.showIcon = true});
 
   @override
   Widget build(BuildContext context) {
@@ -177,27 +179,29 @@ class DeviceCard extends StatelessWidget {
             subtitle: subtitle != null ? Text(subtitle!) : null,
             minLeadingWidth: 0,
             // ignore: sized_box_for_whitespace
-            leading: SizedBox(
-              height: double.infinity,
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.center,
-                children: [
-                  Icon(getIcon(deviceType)),
-                  Positioned(
-                    top: 12.0,
-                    right: -4.0,
-                    child: Icon(Icons.brightness_1,
-                        size: 12.0,
-                        color: isOnline == null
-                            ? Colors.grey
-                            : isOnline!
-                                ? AppConstants.successMessageColor
-                                : AppConstants.errorMessageColor),
+            leading: showIcon
+                ? SizedBox(
+                    height: double.infinity,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        Icon(getIcon(deviceType)),
+                        Positioned(
+                          top: 12.0,
+                          right: -4.0,
+                          child: Icon(Icons.brightness_1,
+                              size: 12.0,
+                              color: isOnline == null
+                                  ? Colors.grey
+                                  : isOnline!
+                                      ? AppConstants.successMessageColor
+                                      : AppConstants.errorMessageColor),
+                        )
+                      ],
+                    ),
                   )
-                ],
-              ),
-            ),
+                : null,
             trailing: trailing,
           ),
         ));

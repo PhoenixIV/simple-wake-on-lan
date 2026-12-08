@@ -484,6 +484,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
                               return DeviceCard(
                                 title: title,
                                 subtitle: subtitle,
+                                showIcon: false,
                                 onTap: () => showCustomBottomSheet(
                                     context: context,
                                     formPage: NetworkDeviceFormPage(
