@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CustomDialogBox extends StatelessWidget {
   final String? title, descriptions, textRight, textLeft;
@@ -28,7 +28,7 @@ class CustomDialogBox extends StatelessWidget {
     );
   }
 
-  contentBox(context) {
+  Stack contentBox(BuildContext context) {
     return Stack(
       children: <Widget>[
         Container(

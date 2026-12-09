@@ -1,9 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:simple_wake_on_lan/l10n/app_localizations.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'package:simple_wake_on_lan/screens/home/home.dart';
 import 'package:simple_wake_on_lan/services/data.dart';
@@ -21,11 +20,9 @@ void main() {
   Widget app(StorageDevice saved, Future<bool?> Function(String) probe) =>
       MaterialApp(
         navigatorObservers: [homeRouteObserver],
-        localizationsDelegates: const [
+        localizationsDelegates: [
           AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
         home: HomePage(

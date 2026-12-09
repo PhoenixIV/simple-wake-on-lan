@@ -42,3 +42,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Generated localizations (flutter gen-l10n)
+/lib/l10n/app_localizations*.dart

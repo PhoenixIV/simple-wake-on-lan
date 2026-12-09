@@ -16,15 +16,16 @@ Future<XFile> createDeviceExport(DeviceStorage storage) async {
 
 Future<void> shareJsonFile() async {
   final file = await createDeviceExport(DeviceStorage());
-  await Share.shareXFiles([file], subject: 'devices.json');
+  await SharePlus.instance
+      .share(ShareParams(files: [file], subject: 'devices.json'));
 }
 
 Future<File?> getJsonFile() async {
-  FilePickerResult? result = await FilePicker.platform.pickFiles();
+  final picked = await FilePicker.pickFile();
 
-  if (result == null || result.files.single.path == null) return null;
+  if (picked == null || picked.path == null) return null;
 
-  File file = File(result.files.single.path!);
+  File file = File(picked.path!);
 
   //if (file.path.split('.').last != 'json') return null;
 

@@ -10,7 +10,7 @@ import 'ipv4_network.dart';
 enum BroadcastResult { sent, offSubnet, unavailable }
 
 typedef WakePacketSender = Future<void> Function(
-    IPv4Address address, MACAddress macAddress, int port);
+    IPAddress address, MACAddress macAddress, int port);
 
 /// The magic packet: six 0xFF bytes, the MAC sixteen times and, for hardware
 /// that requires it, the six byte SecureOn password.
@@ -30,7 +30,7 @@ Uint8List magicPacket(MACAddress mac, {MACAddress? secureOn}) {
 }
 
 Future<void> _sendMagicPacket(
-    IPv4Address address, MACAddress mac, int port, MACAddress? secureOn) async {
+    IPAddress address, MACAddress mac, int port, MACAddress? secureOn) async {
   // Without a password the plugin builds the same packet itself.
   if (secureOn == null) {
     return WakeOnLAN(address, mac, port: port).wake(repeat: 3);
@@ -51,14 +51,14 @@ Future<void> _sendMagicPacket(
 }
 
 Future<BroadcastResult> sendWakePackets({
-  required IPv4Address address,
+  required IPAddress address,
   required MACAddress macAddress,
   required int port,
   MACAddress? secureOn,
   @visibleForTesting WakePacketSender? sender,
 }) async {
   final send = sender ??
-      (IPv4Address address, MACAddress mac, int port) =>
+      (IPAddress address, MACAddress mac, int port) =>
           _sendMagicPacket(address, mac, port, secureOn);
   await send(address, macAddress, port);
 
@@ -89,7 +89,7 @@ Future<BroadcastResult> sendWakePackets({
   if (broadcast == null) return BroadcastResult.offSubnet;
   if (broadcast != address.address) {
     await Future.delayed(const Duration(seconds: 1));
-    await send(IPv4Address(broadcast), macAddress, port);
+    await send(IPAddress(broadcast), macAddress, port);
   }
   return BroadcastResult.sent;
 }

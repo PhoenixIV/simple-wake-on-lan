@@ -26,7 +26,7 @@ void main() {
     await tester.runAsync(() async {
       final sent = <String>[];
       final result = await sendWakePackets(
-        address: IPv4Address(target),
+        address: IPAddress(target),
         macAddress: MACAddress('00:11:22:33:44:55'),
         port: 9,
         sender: (address, mac, port) async {
@@ -93,7 +93,7 @@ void main() {
     await tester.runAsync(() async {
       await expectLater(
         sendWakePackets(
-          address: IPv4Address('127.0.0.1'),
+          address: IPAddress('127.0.0.1'),
           macAddress: MACAddress('00:11:22:33:44:55'),
           port: 9,
           sender: (_, __, ___) async => throw const SocketException('failed'),
@@ -120,7 +120,7 @@ void main() {
       try {
         expect(
           await sendWakePackets(
-            address: IPv4Address('127.0.0.1'),
+            address: IPAddress('127.0.0.1'),
             macAddress: MACAddress('00:11:22:33:44:55'),
             port: socket.port,
           ),

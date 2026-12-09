@@ -1,7 +1,8 @@
 import 'package:adaptive_theme/adaptive_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:rich_text_controller/rich_text_controller.dart';
 import 'package:simple_wake_on_lan/widgets/chip_cards.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:simple_wake_on_lan/l10n/app_localizations.dart';
 import 'services/device_types.dart';
 
 class AppConstants {
@@ -49,15 +50,19 @@ class AppConstants {
   static const formInvalidArgument = Icons.cancel_outlined;
 
   // replacement patterns for the rich text controllers of mac and ip address
-  Map<RegExp, TextStyle> macPattern = {
-    RegExp(r"[:-]"):
-        const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)
-  };
+  List<MatchTargetItem> get macPattern => [
+        MatchTargetItem(
+            regex: RegExp(r"[:-]"),
+            style: const TextStyle(
+                color: Colors.grey, fontWeight: FontWeight.bold))
+      ];
 
-  Map<RegExp, TextStyle> ipPattern = {
-    RegExp(r"\."):
-        const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)
-  };
+  List<MatchTargetItem> get ipPattern => [
+        MatchTargetItem(
+            regex: RegExp(r"\."),
+            style: const TextStyle(
+                color: Colors.grey, fontWeight: FontWeight.bold))
+      ];
 
   // WOL Port Chips
   List<CustomChoiceChip<int>> getChipsWolPorts({BuildContext? context}) {

@@ -202,7 +202,9 @@ String? parseNetbiosStatus(List<int> data, int expectedId) {
   if (data.length < 12 ||
       word(0) != expectedId ||
       (data[2] & 0x80) == 0 ||
-      (data[3] & 0x0f) != 0) return null;
+      (data[3] & 0x0f) != 0) {
+    return null;
+  }
 
   int? skipName(int offset) {
     while (offset < data.length) {

@@ -1,5 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.henrikherzig.simplewol">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
    <application
         android:label="Simple WOL"
         android:name="${applicationName}"

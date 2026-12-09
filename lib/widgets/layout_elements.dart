@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:simple_wake_on_lan/widgets/universal_ui_components.dart';
 
 import '../constants.dart';

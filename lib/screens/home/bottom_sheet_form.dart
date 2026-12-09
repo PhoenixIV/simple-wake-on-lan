@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'package:simple_wake_on_lan/screens/home/discover.dart';
 import 'package:simple_wake_on_lan/screens/home/home.dart';
 import 'package:simple_wake_on_lan/services/data.dart';
 import 'package:simple_wake_on_lan/services/device_types.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:simple_wake_on_lan/l10n/app_localizations.dart';
 import 'package:simple_wake_on_lan/widgets/layout_elements.dart';
 import 'package:rich_text_controller/rich_text_controller.dart';
 import '../../services/database.dart';
@@ -22,13 +22,12 @@ abstract class ModularBottomFormPage extends StatefulWidget {
   final bool deleteButton;
 
   ModularBottomFormPage(
-      {Key? key,
+      {super.key,
       required this.device,
       required this.devices,
       required this.title,
       required this.onSubmitDeviceCallback,
-      this.deleteButton = false})
-      : super(key: key);
+      this.deleteButton = false});
 
   // text controllers for the text input fields
   final TextEditingController controllerName = TextEditingController();
@@ -128,17 +127,17 @@ class _ModularBottomFormPageState extends State<ModularBottomFormPage> {
 
     widget.controllerIp = RichTextController(
       onMatch: (List<String> match) {},
-      patternMatchMap: AppConstants().ipPattern,
+      targetMatches: AppConstants().ipPattern,
     );
 
     widget.controllerMac = RichTextController(
       onMatch: (List<String> match) {},
-      patternMatchMap: AppConstants().macPattern,
+      targetMatches: AppConstants().macPattern,
     );
 
     widget.controllerSecureOn = RichTextController(
       onMatch: (List<String> match) {},
-      patternMatchMap: AppConstants().macPattern,
+      targetMatches: AppConstants().macPattern,
     );
 
     // initialize the text controllers

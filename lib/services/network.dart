@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'dart:io';
 import 'package:wake_on_lan/wake_on_lan.dart';
@@ -10,7 +10,7 @@ import 'data.dart';
 import 'form_input_formatters.dart';
 import 'host_address.dart';
 import 'wake_packets.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:simple_wake_on_lan/l10n/app_localizations.dart';
 
 // Socket based discovery.
 const _socketPorts = [445, 135, 3389, 5357, 80, 22];
@@ -544,7 +544,7 @@ Stream<Message> sendWolPackage(
     invalid = true;
   }
 
-  if (!MACAddress.validate(normalizedMac)) {
+  if (!MACAddress.validate(normalizedMac).state) {
     yield Message(
         text: AppLocalizations.of(context)!.homeWolCardMac(mac),
         type: MsgType.error);
@@ -554,7 +554,8 @@ Stream<Message> sendWolPackage(
   final secureOnText = device.secureOnPassword;
   final normalizedSecureOn =
       secureOnText == null ? null : normalizeMacAddress(secureOnText);
-  if (normalizedSecureOn != null && !MACAddress.validate(normalizedSecureOn)) {
+  if (normalizedSecureOn != null &&
+      !MACAddress.validate(normalizedSecureOn).state) {
     yield Message(
         text: AppLocalizations.of(context)!.homeWolCardSecureOn(secureOnText!),
         type: MsgType.error);
@@ -612,7 +613,7 @@ Stream<Message> sendWolPackage(
 
   try {
     final result = await sendWakePackets(
-      address: IPv4Address(target.address),
+      address: IPAddress(target.address),
       macAddress: MACAddress(normalizedMac),
       port: port!,
       secureOn:

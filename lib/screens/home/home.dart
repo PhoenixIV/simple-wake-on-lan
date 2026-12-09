@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'package:simple_wake_on_lan/screens/home/discover.dart';
 import '../../widgets/layout_elements.dart';
 import 'bottom_sheet_form.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:simple_wake_on_lan/l10n/app_localizations.dart';
 import '../../services/database.dart';
 import '../../services/data.dart';
 import '../../services/network.dart';
@@ -359,7 +359,7 @@ class _HomePageState extends State<HomePage>
   /// callback function for updating the list of devices
   /// [devices] is the list of devices
   /// Refreshes status after changes, including deletion.
-  updateDevicesList(List<StorageDevice> devices, String? deviceId) {
+  void updateDevicesList(List<StorageDevice> devices, String? deviceId) {
     if (!mounted) return;
     setState(() {
       _devicesRaw = devices;
@@ -496,7 +496,7 @@ class _HomePageState extends State<HomePage>
   }
 
   /// returns a single device card
-  buildDevice(StorageDevice device) {
+  DeviceCard buildDevice(StorageDevice device) {
     String title;
     String? subtitle;
     if (device.hostName != "") {
@@ -517,7 +517,7 @@ class _HomePageState extends State<HomePage>
   }
 
   /// shows the alert dialog for waking and editing the device
-  showDeviceOptionsDialog({required StorageDevice device}) {
+  void showDeviceOptionsDialog({required StorageDevice device}) {
     String title = "", subtitle1 = "", subtitle2 = "";
     if (device.hostName != "") {
       title = device.hostName;

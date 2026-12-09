@@ -1,6 +1,6 @@
 // import 'package:adaptive_theme/adaptive_theme.dart';
 import 'package:adaptive_theme/adaptive_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'dart:io';
@@ -13,7 +13,7 @@ import '../../widgets/chip_cards.dart';
 import '../../widgets/layout_elements.dart';
 import '../../widgets/universal_ui_components.dart';
 import 'data_ops.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:simple_wake_on_lan/l10n/app_localizations.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key, required this.title});
@@ -97,7 +97,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   value: useWallpaperColors,
                   onChanged: (bool value) async {
                     await saveUseWallpaperColors(value);
-                    if (!mounted) return;
+                    if (!context.mounted) return;
                     AdaptiveTheme.of(context).setTheme(
                       light: appLightTheme(value),
                       dark: appDarkTheme(value),
@@ -275,7 +275,7 @@ class _SettingsPageState extends State<SettingsPage> {
         final fileContents = await file.readAsString();
         importedDevices = DeviceStorage.parseDevices(fileContents);
       } on FormatException {
-        if (context.mounted) {
+        if (mounted) {
           showDialog(
               context: context,
               builder: (BuildContext context) {
@@ -299,7 +299,7 @@ class _SettingsPageState extends State<SettingsPage> {
         }
         return;
       }
-      if (context.mounted) {
+      if (mounted) {
         showDialog(
             context: context,
             builder: (BuildContext context) {

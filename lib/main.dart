@@ -1,5 +1,5 @@
 import 'package:adaptive_theme/adaptive_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
@@ -12,8 +12,7 @@ import 'package:simple_wake_on_lan/screens/home/home.dart';
 import 'package:simple_wake_on_lan/screens/settings/settings.dart';
 import 'package:simple_wake_on_lan/services/theme_settings.dart';
 import 'package:simple_wake_on_lan/services/debug_settings.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:simple_wake_on_lan/l10n/app_localizations.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,11 +53,9 @@ class MyApp extends StatelessWidget {
           navigatorObservers: [homeRouteObserver],
           locale: kDebugMode ? locale : null,
           onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
-          localizationsDelegates: const [
+          localizationsDelegates: [
             AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
           ],
           supportedLocales: AppLocalizations.supportedLocales,
           theme: light,
@@ -92,7 +89,7 @@ class _MyHomePageState extends State<MyHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final surface = Theme.of(context).colorScheme.surfaceVariant;
+    final surface = Theme.of(context).colorScheme.surfaceContainerHighest;
     final iconBrightness =
         ThemeData.estimateBrightnessForColor(surface) == Brightness.dark
             ? Brightness.light

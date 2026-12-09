@@ -72,8 +72,8 @@ Future<bool> wakeDeviceInBackground(NetworkDevice device) async {
   final secureOn =
       secureOnText == null ? null : normalizeMacAddress(secureOnText);
   if (!isValidHostAddress(device.ipAddress) ||
-      !MACAddress.validate(mac) ||
-      (secureOn != null && !MACAddress.validate(secureOn)) ||
+      !MACAddress.validate(mac).state ||
+      (secureOn != null && !MACAddress.validate(secureOn).state) ||
       port == null ||
       port < 0 ||
       port > 65535) {
@@ -82,7 +82,7 @@ Future<bool> wakeDeviceInBackground(NetworkDevice device) async {
   try {
     final target = await resolveHostAddress(device.ipAddress);
     await sendWakePackets(
-      address: IPv4Address(target.address),
+      address: IPAddress(target.address),
       macAddress: MACAddress(mac),
       port: port,
       secureOn: secureOn == null ? null : MACAddress(secureOn),

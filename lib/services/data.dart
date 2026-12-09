@@ -42,21 +42,14 @@ class StorageDevice extends Device {
 
   StorageDevice(
       {required this.id,
-      required hostName,
-      required ipAddress,
-      required macAddress,
-      wolPort,
+      required super.hostName,
+      required super.ipAddress,
+      required super.macAddress,
+      super.wolPort,
       this.isOnline,
       required this.modified,
-      deviceType,
-      secureOnPassword})
-      : super(
-            hostName: hostName,
-            ipAddress: ipAddress,
-            macAddress: macAddress,
-            wolPort: wolPort,
-            deviceType: deviceType,
-            secureOnPassword: secureOnPassword);
+      super.deviceType,
+      super.secureOnPassword});
 
   @override
   int compareTo(NetworkDevice other) {
@@ -129,19 +122,12 @@ class StorageDevice extends Device {
 
 class NetworkDevice extends Device {
   NetworkDevice(
-      {hostName = '',
-      ipAddress = '',
-      macAddress = '',
-      wolPort,
-      deviceType,
-      secureOnPassword})
-      : super(
-            hostName: hostName,
-            ipAddress: ipAddress,
-            macAddress: macAddress,
-            wolPort: wolPort,
-            deviceType: deviceType,
-            secureOnPassword: secureOnPassword);
+      {super.hostName = '',
+      super.ipAddress = '',
+      super.macAddress = '',
+      super.wolPort,
+      super.deviceType,
+      super.secureOnPassword});
 
   @override
   int compareTo(NetworkDevice other) {

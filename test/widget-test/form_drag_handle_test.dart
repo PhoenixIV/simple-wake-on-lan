@@ -1,7 +1,6 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:simple_wake_on_lan/l10n/app_localizations.dart';
 import 'package:simple_wake_on_lan/screens/home/bottom_sheet_form.dart';
 import 'package:simple_wake_on_lan/services/data.dart';
 import 'package:simple_wake_on_lan/widgets/universal_ui_components.dart';
@@ -9,11 +8,9 @@ import 'package:simple_wake_on_lan/widgets/universal_ui_components.dart';
 void main() {
   Future<void> openForm(WidgetTester tester) async {
     await tester.pumpWidget(MaterialApp(
-      localizationsDelegates: const [
+      localizationsDelegates: [
         AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(

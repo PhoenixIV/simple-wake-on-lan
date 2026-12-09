@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:network_info_plus/network_info_plus.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:simple_wake_on_lan/l10n/app_localizations.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'bottom_sheet_form.dart';
 import '../../services/data.dart';
@@ -87,7 +87,7 @@ class DiscoverPage extends StatefulWidget {
   final Future<String?> Function(String)? rpcLookup;
 
   const DiscoverPage(
-      {Key? key,
+      {super.key,
       required this.updateDevicesList,
       required this.devices,
       this.wifiIp,
@@ -96,8 +96,7 @@ class DiscoverPage extends StatefulWidget {
       this.scan,
       this.nameScans,
       this.reverseLookup,
-      this.rpcLookup})
-      : super(key: key);
+      this.rpcLookup});
 
   @override
   State<DiscoverPage> createState() => _DiscoverPageState();
@@ -287,7 +286,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
       reverseQueue.add(() async {
         if (!mounted ||
             generation != _generation ||
-            _devices[address]?.hostName.isNotEmpty != false) return;
+            _devices[address]?.hostName.isNotEmpty != false) {
+          return;
+        }
         try {
           final name = widget.reverseLookup != null
               ? await widget.reverseLookup!(address)
@@ -306,7 +307,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
         rpcQueue.add(() async {
           if (!mounted ||
               generation != _generation ||
-              _devices[address]?.hostName.isNotEmpty != false) return;
+              _devices[address]?.hostName.isNotEmpty != false) {
+            return;
+          }
           try {
             final name = await (widget.rpcLookup?.call(address) ??
                 lookupWindowsRpcName(address));

@@ -1,5 +1,5 @@
 import 'package:adaptive_theme/adaptive_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../constants.dart';
 
 class CustomChoiceChip<T> {
@@ -44,7 +44,7 @@ class ThemeSwitcher extends StatelessWidget {
   }
 }
 
-Widget getIconChip({name = String}) {
+Widget getIconChip({dynamic name = String}) {
   return IntrinsicWidth(
     child: Row(
       children: [
