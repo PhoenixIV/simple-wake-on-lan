@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../services/database.dart';
 
@@ -14,8 +14,18 @@ Future<XFile> createDeviceExport(DeviceStorage storage) async {
       name: 'devices.json', mimeType: 'application/json');
 }
 
-Future<void> shareJsonFile() async {
-  final file = await createDeviceExport(DeviceStorage());
+Future<void> exportDeviceData(DeviceStorage storage) async {
+  final file = await createDeviceExport(storage);
+  if (defaultTargetPlatform == TargetPlatform.linux) {
+    await FilePicker.saveFile(
+      fileName: file.name,
+      bytes: await file.readAsBytes(),
+      mimeType: 'application/json',
+      linuxOptions: const LinuxOptions(saveExtensions: ['json']),
+    );
+    return;
+  }
+
   await SharePlus.instance
       .share(ShareParams(files: [file], subject: 'devices.json'));
 }

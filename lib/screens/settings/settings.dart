@@ -230,7 +230,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> exportJsonFile() async {
     try {
-      await shareJsonFile();
+      await exportDeviceData(deviceStorage);
     } catch (_) {
       if (mounted) {
         showDataError(

@@ -15,8 +15,8 @@
   <a href="https://github.com/herzhenr/simple-wake-on-lan/releases"><img src="https://img.shields.io/github/release/herzhenr/simple-wake-on-lan.svg?logo=github&color=blue" alt="GitHub Release"></a>
 </p>
 
-Simple Wake on Lan is a simple cross-platform flutter application for Android and iOS to send Wake On Lan packets to a
-device.
+Simple Wake on Lan is a simple cross-platform Flutter application for Android,
+iOS, and Linux desktop to send Wake On Lan packets to a device.
 
 <p align="center">
 <a href="https://play.google.com/store/apps/details?id=com.henrikherzig.simplewol"><img src="docs/googlePlay.png" style="height: 60px;" alt="Get it on Google Play"></a>
@@ -108,6 +108,21 @@ The app is built using the [Flutter](https://flutter.dev/) framework. It uses th
 
 ## Build
 To build the app yourself, you need to have the Flutter SDK installed. You can find the installation instructions [here](https://flutter.dev/docs/get-started/install).
+
+### Fedora Linux
+
+Install the Flutter Linux desktop build dependencies, then run the app:
+
+```sh
+sudo dnf install clang cmake ninja-build pkgconf-pkg-config gtk3-devel
+flutter config --enable-linux-desktop
+flutter pub get
+flutter run -d linux
+```
+
+To create a release build, run `flutter build linux --release`. The bundle is
+created under `build/linux/x64/release/bundle`. JSON exports use the native
+save-file dialog on Linux.
 
 ## Modernization
 See the [decision log](docs/modernization-log.md) for fork research, changes,

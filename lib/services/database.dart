@@ -18,8 +18,10 @@ class DeviceStorage {
   }
 
   Future<String> getFilePath() async {
-    final appDocumentsDirectory = await getApplicationDocumentsDirectory();
-    return '${appDocumentsDirectory.path}/$_fileName';
+    final applicationDataDirectory = Platform.isLinux
+        ? await getApplicationSupportDirectory()
+        : await getApplicationDocumentsDirectory();
+    return '${applicationDataDirectory.path}/$_fileName';
   }
 
   Future<List<StorageDevice>> loadDevices() async {
@@ -32,7 +34,7 @@ class DeviceStorage {
     }
   }
 
-  /// Saves a list of devices to the file [_fileName] in the app documents directory
+  /// Saves a list of devices to the file [_fileName] in the app data directory.
   /// [devices] the list of devices to save
   Future<void> saveDevices(List<StorageDevice> devices) async {
     final filePath = await getFilePath();
