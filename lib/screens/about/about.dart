@@ -85,9 +85,7 @@ class _AboutPageState extends State<AboutPage> {
             };
             break;
           case TargetPlatform.linux:
-            deviceData = <String, dynamic>{
-              'Error:': AppLocalizations.of(context)!.aboutLinuxPlatformError
-            };
+            deviceData = _readLinuxDeviceInfo(await deviceInfoPlugin.linuxInfo);
             break;
           case TargetPlatform.macOS:
             deviceData = <String, dynamic>{
@@ -133,6 +131,12 @@ class _AboutPageState extends State<AboutPage> {
   Map<String, dynamic> _readIosDeviceInfo(IosDeviceInfo data) {
     return <String, dynamic>{
       'utsname.nodename': data.utsname.nodename,
+    };
+  }
+
+  Map<String, dynamic> _readLinuxDeviceInfo(LinuxDeviceInfo data) {
+    return <String, dynamic>{
+      'prettyName': data.prettyName,
     };
   }
 

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:simple_wake_on_lan/screens/settings/data_ops.dart';
 import 'package:simple_wake_on_lan/services/data.dart';
@@ -105,5 +106,27 @@ void main() {
     expect(
         () => DeviceStorage.parseDevices('[{"id": 1}]'), throwsFormatException);
     expect(await file.readAsString(), before);
+  });
+
+  test('a saved export contains the same JSON as the shared file', () async {
+    await storage.saveDevices([device]);
+    String? savedName;
+    Uint8List? savedBytes;
+    await shareJsonFile(
+        storage: storage,
+        save: (name, bytes) async {
+          savedName = name;
+          savedBytes = bytes;
+          return Uri.file('${directory.path}/export.json');
+        });
+    final shared = await createDeviceExport(storage);
+    expect(savedName, shared.name);
+    expect(savedBytes, await shared.readAsBytes());
+  });
+
+  test('cancelling the save dialog discards the export', () async {
+    await expectLater(
+        shareJsonFile(storage: storage, save: (_, __) async => null),
+        completes);
   });
 }
