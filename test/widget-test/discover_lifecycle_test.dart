@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simple_wake_on_lan/l10n/app_localizations.dart';
 import 'package:simple_wake_on_lan/screens/home/discover.dart';
+import 'package:simple_wake_on_lan/screens/home/bottom_sheet_form.dart';
 import 'package:simple_wake_on_lan/services/data.dart';
+import 'package:simple_wake_on_lan/services/device_types.dart';
+import 'package:simple_wake_on_lan/services/ssdp_discovery.dart';
 import 'package:simple_wake_on_lan/widgets/layout_elements.dart';
 
 void main() {
@@ -153,7 +156,7 @@ void main() {
               matching: find.byType(ListTile),
             ))
             .leading,
-        isNull);
+        isNotNull);
     expect(requested, [2]);
     expect(find.text('NAS'), findsNothing);
 
@@ -167,7 +170,7 @@ void main() {
               matching: find.byType(ListTile),
             ))
             .leading,
-        isNull);
+        isNotNull);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
 
     reverse.complete('later-name');
@@ -177,6 +180,86 @@ void main() {
     expect(find.text('later-name'), findsNothing);
     expect(requested, [2]);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'SSDP arriving early enriches only scanned devices and refresh clears it',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 1000);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final scans = <StreamController<NetworkDevice>>[];
+    final enrichments = <StreamController<SsdpDetails>>[];
+    var cancelled = 0;
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: DiscoverPage(
+        devices: const [],
+        updateDevicesList: (_, __) {},
+        wifiIp: () async => '10.0.0.1',
+        wifiSubmask: () async => '255.255.255.0',
+        nameScans: const [],
+        reverseLookup: (ip) async => ip,
+        scan: (_, __, ___, ____) {
+          final controller = StreamController<NetworkDevice>();
+          scans.add(controller);
+          return controller.stream;
+        },
+        ssdpScan: (_, __) {
+          final controller =
+              StreamController<SsdpDetails>(onCancel: () => cancelled++);
+          enrichments.add(controller);
+          return controller.stream;
+        },
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    enrichments.first.add(const SsdpDetails(
+        address: '10.0.0.2',
+        name: 'Smart Bridge (10.0.0.2)',
+        manufacturer: 'SmartBridgeMaker',
+        model: 'Bridge',
+        deviceType: ''));
+    await tester.pump();
+    expect(find.text('Smart Bridge (10.0.0.2)'), findsNothing);
+    scans.first
+        .add(NetworkDevice(ipAddress: '10.0.0.2', hostName: 'device-aabbcc'));
+    await tester.pump();
+    expect(find.text('Smart Bridge (10.0.0.2)'), findsOneWidget);
+    expect(find.text('10.0.0.2 • SmartBridgeMaker'), findsOneWidget);
+    await tester.tap(find.text('Smart Bridge (10.0.0.2)'));
+    await tester.pumpAndSettle();
+    final form = tester
+        .widget<NetworkDeviceFormPage>(find.byType(NetworkDeviceFormPage));
+    expect(form.device.deviceType, DeviceTypes.iot);
+    expect(form.device.hostName, 'Smart Bridge (10.0.0.2)');
+    final generic = find.ancestor(
+        of: find.text('Generic'), matching: find.byType(ChoiceChip));
+    await tester.ensureVisible(generic);
+    await tester.pumpAndSettle();
+    await tester.tap(generic);
+    await tester.pump();
+    expect(form.getDevice.deviceType, DeviceTypes.generic);
+    Navigator.of(tester.element(find.byType(NetworkDeviceFormPage))).pop();
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, 400));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(cancelled, 1);
+    expect(find.text('Smart Bridge (10.0.0.2)'), findsNothing);
+    scans.last.add(NetworkDevice(ipAddress: '10.0.0.2'));
+    await tester.pump();
+    expect(find.text('10.0.0.2'), findsOneWidget);
+    expect(find.textContaining('SmartBridgeMaker'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(cancelled, 2);
   });
 
   testWidgets('stale name lookup results are ignored after refresh',

@@ -154,6 +154,7 @@ class DeviceCard extends StatelessWidget {
   final Widget? trailing;
   final bool? isOnline;
   final bool showIcon;
+  final bool showStatus;
 
   const DeviceCard(
       {super.key,
@@ -163,7 +164,8 @@ class DeviceCard extends StatelessWidget {
       this.deviceType,
       this.trailing,
       this.isOnline,
-      this.showIcon = true});
+      this.showIcon = true,
+      this.showStatus = true});
 
   @override
   Widget build(BuildContext context) {
@@ -187,17 +189,18 @@ class DeviceCard extends StatelessWidget {
                       alignment: Alignment.center,
                       children: [
                         Icon(getIcon(deviceType)),
-                        Positioned(
-                          top: 12.0,
-                          right: -4.0,
-                          child: Icon(Icons.brightness_1,
-                              size: 12.0,
-                              color: isOnline == null
-                                  ? Colors.grey
-                                  : isOnline!
-                                      ? AppConstants.successMessageColor
-                                      : AppConstants.errorMessageColor),
-                        )
+                        if (showStatus)
+                          Positioned(
+                            top: 12.0,
+                            right: -4.0,
+                            child: Icon(Icons.brightness_1,
+                                size: 12.0,
+                                color: isOnline == null
+                                    ? Colors.grey
+                                    : isOnline!
+                                        ? AppConstants.successMessageColor
+                                        : AppConstants.errorMessageColor),
+                          )
                       ],
                     ),
                   )

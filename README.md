@@ -47,13 +47,13 @@ over a network while it is sleeping. This project aims to make the process of wa
 - Simple interface to send Wake On Lan packets
 - Export and import user data as a `json` file (see below)
 
-Discovery scans the Wi-Fi IPv4 /24 subnet using TCP connections to ports 445,
+Discovery scans the Wi-Fi IPv4 subnet (clamped to /22–/30, with a /24
+fallback) using TCP connections to ports 445,
 135, 3389, 5357, 80 and 22. An accepted or refused connection counts as a
 response. On Android and iOS, the optional Thorough discovery setting also
 checks hosts that do not respond to TCP with ICMP. It is off by default and
 may make discovery take longer. Android requires the system ping command.
-Discovery does not scan beyond that /24 even on larger subnets. Device names
-are looked up as devices are discovered and appear when available; names and
+Device names are looked up as devices are discovered and appear when available; names and
 MAC addresses may still need to be entered manually. Firewalls and silent
 devices can affect discovery and status checks; a lack of response does not
 prove a device is offline. Home status checks try TCP first, then ICMP on
@@ -61,6 +61,13 @@ Android and iOS if TCP is inconclusive. Status is unknown while refreshing or
 if a check fails; a completed check with no response is shown as offline, but
 does not prove the device is offline. Returning to the app or home screen
 refreshes the displayed status.
+
+Discovery can also use local SSDP/UPnP responses to enrich devices already
+found by the scan with a name, manufacturer and an editable icon suggestion.
+These are unverified hints; the manufacturer is not saved. SSDP does not find
+MAC addresses and does not add devices on its own. Device presentation was
+inspired by [Network Scanner](https://github.com/usamaiqb/network-scanner)
+(GPL-3.0); this implementation was independently developed.
 
 Wake destinations may be IPv4 addresses or hostnames resolving to IPv4. The
 app sends direct packets and, for targets on the local Wi-Fi subnet, also sends

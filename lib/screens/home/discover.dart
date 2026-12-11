@@ -11,6 +11,8 @@ import '../../services/ipv4_network.dart';
 import '../../services/discovery_settings.dart';
 import '../../services/network.dart';
 import '../../services/device_names.dart';
+import '../../services/device_types.dart';
+import '../../services/ssdp_discovery.dart';
 import '../../services/windows_names.dart';
 import '../../widgets/layout_elements.dart';
 import '../../widgets/universal_ui_components.dart';
@@ -85,6 +87,8 @@ class DiscoverPage extends StatefulWidget {
   final Future<String> Function(String)? reverseLookup;
   @visibleForTesting
   final Future<String?> Function(String)? rpcLookup;
+  @visibleForTesting
+  final Stream<SsdpDetails> Function(String, Set<String>)? ssdpScan;
 
   const DiscoverPage(
       {super.key,
@@ -96,7 +100,8 @@ class DiscoverPage extends StatefulWidget {
       this.scan,
       this.nameScans,
       this.reverseLookup,
-      this.rpcLookup});
+      this.rpcLookup,
+      this.ssdpScan});
 
   @override
   State<DiscoverPage> createState() => _DiscoverPageState();
@@ -146,6 +151,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
   final List<StreamController<int>> _nameTargets = [];
   final List<_NameLookupQueue> _nameQueues = [];
   final Map<String, NetworkDevice> _devices = {};
+  final Map<String, SsdpDetails> _ssdp = {};
+  StreamSubscription<SsdpDetails>? _ssdpSubscription;
+  Completer<void>? _ssdpCompletion;
   final Set<String> _rpcCandidates = {};
   bool _running = false;
   bool _resolvingNames = false;
@@ -158,6 +166,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
     final generation = _generation;
     setState(() {
       _devices.clear();
+      _ssdp.clear();
       _rpcCandidates.clear();
       _running = true;
       _resolvingNames = false;
@@ -212,6 +221,28 @@ class _DiscoverPageState extends State<DiscoverPage> {
     final subnet = ip.substring(0, ip.lastIndexOf('.'));
     final block = discoveryBlock(localAddress: ip, subnetMask: submask);
     setState(() => _subnet = block?.cidr ?? subnet);
+    final allowedHosts = block?.hosts.toSet() ?? <String>{};
+    final ssdpCompletion = Completer<void>();
+    _ssdpCompletion = ssdpCompletion;
+    final ssdpStream = widget.ssdpScan?.call(ip, allowedHosts) ??
+        (widget.scan == null
+            ? discoverSsdp(ip, allowedHosts)
+            : const Stream<SsdpDetails>.empty());
+    _ssdpSubscription = ssdpStream.listen((details) {
+      if (!mounted ||
+          generation != _generation ||
+          !allowedHosts.contains(details.address)) {
+        return;
+      }
+      final previous = _ssdp[details.address];
+      setState(() => _ssdp[details.address] =
+          previous == null ? details : betterSsdpDetails(previous, details));
+    }, onError: (Object error) {
+      debugPrint('SSDP discovery failed: $error');
+      if (!ssdpCompletion.isCompleted) ssdpCompletion.complete();
+    }, onDone: () {
+      if (!ssdpCompletion.isCompleted) ssdpCompletion.complete();
+    }, cancelOnError: true);
     void progress(double value) {
       if (!mounted || generation != _generation) return;
       // Probes finish in bursts; the bar cannot show finer than a percent.
@@ -339,11 +370,18 @@ class _DiscoverPageState extends State<DiscoverPage> {
       target.close();
     }
     if (_devices.isNotEmpty) setState(() => _resolvingNames = true);
-    await Future.wait([...nameTasks, reverseQueue.finish(), rpcQueue.finish()]);
+    await Future.wait([
+      ...nameTasks,
+      reverseQueue.finish(),
+      rpcQueue.finish(),
+      ssdpCompletion.future
+    ]);
     if (!mounted || generation != _generation) return;
     _nameTargets.removeWhere(targets.contains);
     _nameQueues.remove(reverseQueue);
     _nameQueues.remove(rpcQueue);
+    _ssdpSubscription = null;
+    _ssdpCompletion = null;
     setState(() {
       _running = false;
     });
@@ -396,6 +434,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   void _cancelDiscovery() {
     _generation++;
+    _ssdpSubscription?.cancel();
+    _ssdpSubscription = null;
+    if (_ssdpCompletion?.isCompleted == false) _ssdpCompletion!.complete();
+    _ssdpCompletion = null;
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
@@ -477,24 +519,42 @@ class _DiscoverPageState extends State<DiscoverPage> {
                             shrinkWrap: true,
                             itemCount: devices.length,
                             itemBuilder: (context, index) {
+                              final device = devices[index];
+                              final details = _ssdp[device.ipAddress];
+                              final name =
+                                  discoveryName(device.hostName, details);
+                              final type =
+                                  device.deviceType != DeviceTypes.generic
+                                      ? device.deviceType
+                                      : guessDiscoveryType(
+                                          device.hostName, details);
                               String? title, subtitle;
-                              if (devices[index].hostName != "") {
-                                title = devices[index].hostName;
-                                subtitle = devices[index].ipAddress;
+                              if (name.isNotEmpty) {
+                                title = name;
+                                subtitle = device.ipAddress;
                               } else {
-                                title = devices[index].ipAddress;
+                                title = device.ipAddress;
+                              }
+                              if (details?.manufacturer.isNotEmpty == true) {
+                                subtitle = [
+                                  if (subtitle != null) subtitle,
+                                  details!.manufacturer,
+                                ].join(' • ');
                               }
                               return DeviceCard(
                                 title: title,
                                 subtitle: subtitle,
-                                showIcon: false,
+                                deviceType: type,
+                                showStatus: false,
                                 onTap: () => showCustomBottomSheet(
                                     context: context,
                                     formPage: NetworkDeviceFormPage(
                                         title: AppLocalizations.of(context)!
                                             .discoverAddDeviceAlertTitle,
-                                        device:
-                                            devices[index].copyWith(wolPort: 9),
+                                        device: device.copyWith(
+                                            hostName: name,
+                                            deviceType: type,
+                                            wolPort: 9),
                                         devices: widget.devices,
                                         onSubmitDeviceCallback:
                                             widget.updateDevicesList)),
