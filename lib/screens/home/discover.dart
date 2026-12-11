@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 import 'package:simple_wake_on_lan/l10n/app_localizations.dart';
 import 'package:simple_wake_on_lan/constants.dart';
 import 'bottom_sheet_form.dart';
+import 'discovery_debug.dart';
 import '../../services/data.dart';
 import '../../services/ipv4_network.dart';
 import '../../services/discovery_settings.dart';
@@ -419,6 +421,21 @@ class _DiscoverPageState extends State<DiscoverPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(AppLocalizations.of(context)!.discoverTitle),
+        actions: [
+          if (kDebugMode && Platform.isAndroid)
+            IconButton(
+              tooltip: 'Discovery diagnostics',
+              icon: const Icon(Icons.bug_report_outlined),
+              onPressed: _running
+                  ? null
+                  : () => Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => DiscoveryDebugPage(
+                          devices: _devices.values.toList(),
+                          wifiIp: _subnetFuture,
+                        ),
+                      )),
+            ),
+        ],
       ),
       floatingActionButton: ActionButton(
           onPressed: () => showCustomBottomSheet(
