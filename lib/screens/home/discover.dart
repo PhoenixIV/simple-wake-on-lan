@@ -588,11 +588,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
               subtitle: Text(
                   "${AppLocalizations.of(context)!.discoverCardSubnet} $subnet"),
               minLeadingWidth: 0,
-              leading: const SizedBox(
+              leading: SizedBox(
                 height: double.infinity,
-                child: Icon(
-                  Icons.wifi,
-                ),
+                child: _ScanningIcon(spinning: _running),
               ),
             )));
   }
@@ -614,4 +612,45 @@ class _DiscoverPageState extends State<DiscoverPage> {
           onSubmitDeviceCallback: widget.updateDevicesList),
     );
   }
+}
+
+class _ScanningIcon extends StatefulWidget {
+  final bool spinning;
+  const _ScanningIcon({required this.spinning});
+
+  @override
+  State<_ScanningIcon> createState() => _ScanningIconState();
+}
+
+class _ScanningIconState extends State<_ScanningIcon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller =
+      AnimationController(vsync: this, duration: const Duration(seconds: 2));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.spinning) _controller.repeat();
+  }
+
+  @override
+  void didUpdateWidget(_ScanningIcon old) {
+    super.didUpdateWidget(old);
+    if (widget.spinning && !_controller.isAnimating) {
+      _controller.repeat();
+    } else if (!widget.spinning && _controller.isAnimating) {
+      _controller.stop();
+      _controller.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      RotationTransition(turns: _controller, child: const Icon(Icons.radar));
 }
