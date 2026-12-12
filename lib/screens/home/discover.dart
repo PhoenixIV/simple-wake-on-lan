@@ -636,11 +636,12 @@ class _ScanningIconState extends State<_ScanningIcon>
   @override
   void didUpdateWidget(_ScanningIcon old) {
     super.didUpdateWidget(old);
-    if (widget.spinning && !_controller.isAnimating) {
+    if (widget.spinning) {
+      if (_controller.value == 1) _controller.value = 0;
       _controller.repeat();
-    } else if (!widget.spinning && _controller.isAnimating) {
-      _controller.stop();
-      _controller.value = 0;
+    } else if (_controller.isAnimating) {
+      // Finish the current turn instead of stopping mid-rotation.
+      _controller.forward();
     }
   }
 
@@ -651,6 +652,6 @@ class _ScanningIconState extends State<_ScanningIcon>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      RotationTransition(turns: _controller, child: const Icon(Icons.radar));
+  Widget build(BuildContext context) => RotationTransition(
+      turns: _controller, child: const Icon(Icons.radar, size: 40));
 }
