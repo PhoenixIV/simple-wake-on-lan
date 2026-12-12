@@ -35,6 +35,17 @@ void main() {
     expect(stored.toNetworkDevice().deviceType, DeviceTypes.printer);
   });
 
+  test('router and network types survive storage and conversion', () {
+    for (final type in [DeviceTypes.router, DeviceTypes.network]) {
+      final stored = NetworkDevice(deviceType: type)
+          .toStorageDevice(id: '1', modified: DateTime.utc(2024));
+      final restored = StorageDevice.fromJson(stored.toJson());
+      expect(restored.deviceType, type);
+      expect(restored.toNetworkDevice().deviceType, type);
+      expect(restored.toJson()['deviceType'], type);
+    }
+  });
+
   test('imported legacy types migrate without changing recognized types', () {
     final devices = DeviceStorage.parseDevices('''
       [

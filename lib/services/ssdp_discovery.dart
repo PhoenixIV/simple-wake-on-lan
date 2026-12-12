@@ -128,14 +128,17 @@ String discoveryName(String hostname, SsdpDetails? details) {
 
 String guessDiscoveryType(String hostname, SsdpDetails? details) {
   final type = details?.deviceType.toLowerCase() ?? '';
-  if (type.contains('internetgatewaydevice')) return DeviceTypes.network;
+  if (type.contains('internetgatewaydevice') ||
+      RegExp(r'\b(router|gateway)\b').hasMatch(type)) {
+    return DeviceTypes.router;
+  }
   if (type.contains('printer')) return DeviceTypes.printer;
   if (type.contains('mediarenderer')) return DeviceTypes.tv;
   final evidence = '${details?.name ?? ''} ${details?.model ?? ''} '
           '${details?.manufacturer ?? ''} $hostname'
       .toLowerCase();
   if (RegExp(r'\b(router|gateway|fritz!box)\b').hasMatch(evidence)) {
-    return DeviceTypes.network;
+    return DeviceTypes.router;
   }
   if (RegExp(r'\bprinter\b').hasMatch(evidence)) return DeviceTypes.printer;
   if (RegExp(r'\bbridge\b').hasMatch(evidence)) return DeviceTypes.iot;

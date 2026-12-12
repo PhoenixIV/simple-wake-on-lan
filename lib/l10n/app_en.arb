@@ -168,6 +168,7 @@
   "deviceChoiceLaptop": "Laptop",
   "deviceChoicePrinter": "Printer",
   "deviceChoiceNetwork": "Network",
+  "deviceChoiceRouter": "Router",
   "deviceChoiceIOT": "Smart Device",
   "deviceChoiceTv": "TV",
   "deviceChoiceMobile": "Mobile",

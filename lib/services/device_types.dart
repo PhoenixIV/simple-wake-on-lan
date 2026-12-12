@@ -5,6 +5,7 @@ class DeviceTypes {
   static const laptop = 'laptop';
   static const printer = 'printer';
   static const network = 'network';
+  static const router = 'router';
   static const iot = 'iot';
   static const tv = 'tv';
   static const mobile = 'mobile';
@@ -17,6 +18,7 @@ class DeviceTypes {
     laptop,
     printer,
     network,
+    router,
     iot,
     tv,
     mobile,

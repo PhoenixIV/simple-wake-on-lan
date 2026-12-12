@@ -66,7 +66,32 @@ void main() {
     expect(discoveryName('my-pc', a), 'my-pc');
     expect(discoveryName('', a), 'FRITZ!Box');
     expect(discoveryName('', details('AVM FRITZ!Mediaserver')), '');
-    expect(guessDiscoveryType('', a), DeviceTypes.network);
+    expect(guessDiscoveryType('', a), DeviceTypes.router);
+  });
+
+  test('classifies strong router signals without treating switches as routers',
+      () {
+    for (final sample in [
+      details('',
+          manufacturer: '',
+          model: '',
+          type: 'urn:schemas-upnp-org:device:InternetGatewayDevice:1'),
+      details('',
+          manufacturer: '', model: '', type: 'urn:example:device:Router:1'),
+      details('Office Gateway', manufacturer: '', model: ''),
+      details('', manufacturer: '', model: 'FRITZ!Box 7590'),
+    ]) {
+      expect(guessDiscoveryType('', sample), DeviceTypes.router);
+    }
+    expect(guessDiscoveryType('router.local', null), DeviceTypes.router);
+    expect(
+        guessDiscoveryType('office-switch',
+            details('Network Switch', manufacturer: '', model: '')),
+        DeviceTypes.generic);
+    expect(
+        guessDiscoveryType('',
+            details('Printer', manufacturer: '', model: '', type: 'printer')),
+        DeviceTypes.printer);
   });
 
   test('ties are deterministic and unknown evidence stays generic', () {

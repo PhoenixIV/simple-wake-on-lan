@@ -122,6 +122,12 @@ class AppConstants {
           value: DeviceTypes.network),
       CustomChoiceChip(
           label: context != null
+              ? AppLocalizations.of(context)!.deviceChoiceRouter
+              : null,
+          icon: Icons.router_rounded,
+          value: DeviceTypes.router),
+      CustomChoiceChip(
+          label: context != null
               ? AppLocalizations.of(context)!.deviceChoiceIOT
               : null,
           icon: Icons.smart_toy,

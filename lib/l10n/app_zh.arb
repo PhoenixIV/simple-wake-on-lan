@@ -168,6 +168,7 @@
   "deviceChoiceLaptop": "笔记本",
   "deviceChoicePrinter": "打印机",
   "deviceChoiceNetwork": "网络设备",
+  "deviceChoiceRouter": "路由器",
   "deviceChoiceIOT": "智能设备",
   "deviceChoiceTv": "电视",
   "deviceChoiceMobile": "手机",

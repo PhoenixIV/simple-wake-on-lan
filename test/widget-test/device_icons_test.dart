@@ -84,6 +84,37 @@ void main() {
     expect(form.getDevice.deviceType, DeviceTypes.defaultType);
   });
 
+  testWidgets('router selection can be changed to network', (tester) async {
+    final form = NetworkDeviceFormPage(
+      device: NetworkDevice(deviceType: DeviceTypes.router),
+      devices: const [],
+      title: 'Add device',
+      onSubmitDeviceCallback: (_, __) {},
+    );
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: form),
+    ));
+    final router = find.ancestor(
+        of: find.text('Router'), matching: find.byType(ChoiceChip));
+    final network = find.ancestor(
+        of: find.text('Network'), matching: find.byType(ChoiceChip));
+    await tester.ensureVisible(router);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(router).selected, isTrue);
+    expect(find.byIcon(Icons.router_rounded), findsOneWidget);
+    await tester.ensureVisible(network);
+    await tester.pumpAndSettle();
+    await tester.tap(network);
+    await tester.pump();
+    expect(tester.widget<ChoiceChip>(network).selected, isTrue);
+    expect(form.getDevice.deviceType, DeviceTypes.network);
+  });
+
   for (final status in <bool?>[null, true, false]) {
     testWidgets('fallback icon retains the $status status indicator',
         (tester) async {
